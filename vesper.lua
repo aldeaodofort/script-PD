@@ -1,7 +1,7 @@
 --[[
 ================================================================================
   VESPER  --  Project Delta  (Roblox / Luau)
-  Version 1.1.0  |  single-file build: GUI + runtime
+  Version 1.1.1  |  single-file build: GUI + runtime
   -----------------------------------------------------------------------------
   Load    : loadstring(game:HttpGet("https://raw.githubusercontent.com/aldeaodofort/script-PD/refs/heads/main/loader.lua"))()
   Unload  : Settings -> Unload   |   getgenv().VESPER:Unload()
@@ -101,7 +101,7 @@ end
 local State = {
     alive = true,
     started = os.clock(),
-    version = "1.1.0",
+    version = "1.1.1",
     char = nil,
     root = nil,
     hum = nil,
@@ -1014,7 +1014,6 @@ end
 
 function UI:SetFilter(mode)
     self.FilterMode = mode
-    if self.FilterLabel then self.FilterLabel.Text = mode end
     if self.FilterSeg and self.FilterSeg.paint then self.FilterSeg.paint() end
     self:ApplyFilters()
 end
@@ -1062,8 +1061,6 @@ function UI:OnConfigChanged(flag)
         self:ApplyAccent()
     elseif flag == "ui_scale" and self.UIScale then
         self.UIScale.Scale = clamp(tonumber(Cfg.ui_scale) or 1, 0.6, 1.6)
-    elseif flag == "menu_key" and self.MenuChipText then
-        self.MenuChipText.Text = "MENU  " .. tostring(Cfg.menu_key)
     elseif flag == "watermark" and self.Watermark then
         self.Watermark.Visible = Cfg.watermark == true
     elseif flag == "keybind_list" and self.KeyList then
@@ -1110,7 +1107,7 @@ end
 -- 10. UI LIBRARY -- WINDOW / TABS / SECTIONS
 --==============================================================================
 local SBW = 216
-local HEADER_H = 74
+local HEADER_H = 64
 
 -- chevron desenhado (2 barras rotacionadas) para dropdowns, user card, etc.
 local function makeChevron(parent, pos, token, dir)
@@ -1158,7 +1155,7 @@ function UI:Init()
     self.FovLayer = new("Frame", { Name = "FOV", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, self.ScreenGui)
     self.Window = new("Frame", {
         Name = "Window",
-        Size = UDim2.fromOffset(920, 580),
+        Size = UDim2.fromOffset(940, 600),
         Position = UDim2.fromScale(0.5, 0.5),
         AnchorPoint = Vector2.new(0.5, 0.5),
         BackgroundColor3 = Theme.window,
@@ -1417,99 +1414,26 @@ function UI:Init()
         Font = Enum.Font.GothamBold,
         TextSize = 20,
         TextColor3 = Theme.text,
-        Position = UDim2.new(0, 18, 0, 11),
-        Size = UDim2.new(1, -392, 0, 26),
+        Position = UDim2.new(0, 18, 0, 10),
+        Size = UDim2.new(1, -244, 0, 26),
         ZIndex = 2,
     }), "TextColor3", "text")
     self.TabSub = sk(label(header, {
         Text = "",
         TextSize = 11,
         TextColor3 = Theme.hint,
-        Position = UDim2.new(0, 18, 0, 42),
-        Size = UDim2.new(1, -240, 0, 16),
+        Position = UDim2.new(0, 18, 0, 37),
+        Size = UDim2.new(1, -244, 0, 15),
         TextTruncate = Enum.TextTruncate.AtEnd,
         ZIndex = 2,
     }), "TextColor3", "hint")
 
-    -- botoes de icone L / R / W / X (mesmas acoes de antes)
-    local iconRow = new("Frame", { Name = "TopIcons", Size = UDim2.fromOffset(124, 28), Position = UDim2.new(1, -138, 0, 18), BackgroundTransparency = 1 }, header)
-    new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, iconRow)
-    local function topIcon(glyph, order, tip, cb)
-        local b = btn(iconRow, {
-            Size = UDim2.fromOffset(28, 28),
-            LayoutOrder = order,
-            BackgroundColor3 = Theme.track,
-            Text = glyph,
-            Font = Enum.Font.Code,
-            TextSize = 10,
-            TextColor3 = Theme.entry,
-            ZIndex = 2,
-        })
-        corner(b, 7)
-        sk(b, "BackgroundColor3", "track")
-        sk(b, "TextColor3", "entry")
-        b.MouseEnter:Connect(function() b.BackgroundColor3 = Theme.over; b.TextColor3 = Theme.option end)
-        b.MouseLeave:Connect(function() b.BackgroundColor3 = Theme.track; b.TextColor3 = Theme.entry end)
-        b.MouseButton1Click:Connect(function() pcall(cb) end)
-        self:AttachTooltip(b, tip)
-        return b
-    end
-    topIcon("L", 1, "Load config", function() if self.Actions and self.Actions.LoadConfig then self.Actions.LoadConfig() end end)
-    topIcon("R", 2, "Reset to defaults", function() if self.Actions and self.Actions.ResetConfig then self.Actions.ResetConfig() end end)
-    topIcon("W", 3, "Re-apply world settings", function()
-        if ApplyWorld then ApplyWorld() end
-        self:Notify("World", "Settings re-applied", 2, Theme.sub)
-    end)
-    topIcon("X", 4, "Unload VESPER", function() if self.Actions and self.Actions.Unload then self.Actions.Unload() end end)
-
-    -- keycap do menu (mostra a tecla que abre/fecha a janela)
-    local keyChip = new("Frame", {
-        Name = "MenuChip",
-        Size = UDim2.fromOffset(116, 28),
-        Position = UDim2.new(1, -262, 0, 18),
-        BackgroundColor3 = Theme.track,
-        BorderSizePixel = 0,
-    }, header)
-    corner(keyChip, 8)
-    sk(keyChip, "BackgroundColor3", "track")
-    self.MenuChipText = sk(label(keyChip, {
-        Text = "MENU  " .. tostring(Cfg.menu_key),
-        Font = Enum.Font.Code,
-        TextSize = 9,
-        TextColor3 = Theme.option,
-        Size = UDim2.fromScale(1, 1),
-        TextXAlignment = Enum.TextXAlignment.Center,
-    }), "TextColor3", "option")
-
-    -- botao Save (placa accent em gradiente)
-    local saveBtn = btn(header, {
-        Name = "Save",
-        Size = UDim2.fromOffset(88, 28),
-        Position = UDim2.new(1, -358, 0, 18),
-        BackgroundColor3 = Theme.aM,
-        Text = "Save",
-        Font = Enum.Font.GothamBold,
-        TextSize = 11,
-        TextColor3 = Theme.onText,
-        ZIndex = 2,
-    })
-    corner(saveBtn, 8)
-    self:AccentGradient(saveBtn)
-    sk(saveBtn, "BackgroundColor3", "aM")
-    sk(saveBtn, "TextColor3", "onText")
-    saveBtn.MouseEnter:Connect(function() saveBtn.BackgroundTransparency = 0.12 end)
-    saveBtn.MouseLeave:Connect(function() saveBtn.BackgroundTransparency = 0 end)
-    saveBtn.MouseButton1Click:Connect(function()
-        if self.Actions and self.Actions.SaveConfig then pcall(self.Actions.SaveConfig) end
-    end)
-    self:AttachTooltip(saveBtn, "Save config (same as Settings -> Save Config)")
-
-    -- filtro segmentado All / Enabled / Keybound (Selector do Restools)
-    local segW = 198
+    -- filtro segmentado All / Enabled / Keybound (Selector do Restools); header so tem titulo + filtro
+    local segW = 204
     local seg = new("Frame", {
         Name = "Filter",
         Size = UDim2.fromOffset(segW, 26),
-        Position = UDim2.new(1, -14 - segW, 0, 40),
+        Position = UDim2.new(1, -14 - segW, 0.5, -13),
         BackgroundColor3 = Theme.track,
         BorderSizePixel = 0,
         ZIndex = 2,
@@ -1527,8 +1451,8 @@ function UI:Init()
     self:AccentGradient(plate)
     sk(plate, "BackgroundColor3", "aM")
     local filterModes = { "All", "Enabled", "Keybound" }
-    local filterSeg = {}
-    local filterLabels = {}
+    local filterSeg = { modes = filterModes, labels = {} }
+    local filterLabels = filterSeg.labels
     function filterSeg.paint()
         local idx = 1
         for i, m in ipairs(filterModes) do
@@ -1538,7 +1462,6 @@ function UI:Init()
         for m, l in pairs(filterLabels) do
             l.TextColor3 = (self.FilterMode == m) and Theme.onText or Theme.hint
         end
-        self.FilterLabel = filterLabels[self.FilterMode] or filterLabels.All
     end
     self.FilterSeg = filterSeg
     for i, m in ipairs(filterModes) do
@@ -1551,7 +1474,7 @@ function UI:Init()
         filterLabels[m] = label(cell, {
             Text = m,
             Font = Enum.Font.GothamMedium,
-            TextSize = 9,
+            TextSize = 10,
             TextColor3 = Theme.hint,
             Size = UDim2.fromScale(1, 1),
             TextXAlignment = Enum.TextXAlignment.Center,
@@ -1915,7 +1838,7 @@ function UI:AddToggle(sec, name, flag, opts)
         TextSize = 12,
         TextColor3 = Theme.text,
         Position = UDim2.new(0, 12, 0, 0),
-        Size = UDim2.new(1, opts.keybind and -102 or -64, 1, 0),
+        Size = UDim2.new(1, opts.keybind and -108 or -58, 1, 0),
         ZIndex = 2,
     }), "TextColor3", "text")
     self:AttachTooltip(row, opts.tooltip)
@@ -1925,7 +1848,8 @@ function UI:AddToggle(sec, name, flag, opts)
     local sw = btn(row, {
         Name = "Switch",
         Size = UDim2.fromOffset(34, 34),
-        Position = UDim2.new(1, -9, 0.5, -17),
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -10, 0.5, 0),
         Text = "",
         ZIndex = 3,
     })
@@ -1987,7 +1911,7 @@ function UI:AddToggle(sec, name, flag, opts)
     sw.MouseButton1Click:Connect(flip)
 
     if opts.keybind then
-        self:MakeKeyChip(row, flag, -88)
+        self:MakeKeyChip(row, flag, -96)
     end
     self:TrackRow(row, flag, name, sec)
 end
@@ -2173,7 +2097,7 @@ function UI:AddDropdown(sec, name, flag, opts)
         TextSize = 12,
         TextColor3 = Theme.text,
         Position = UDim2.new(0, 12, 0, 0),
-        Size = UDim2.new(1, -152, 1, 0),
+        Size = UDim2.new(1, -142, 1, 0),
         ZIndex = 2,
     }), "TextColor3", "text")
     self:AttachTooltip(row, opts.tooltip)
@@ -2181,8 +2105,9 @@ function UI:AddDropdown(sec, name, flag, opts)
     -- ListField do Restools: campo track arredondado com valor + chevron
     local box = btn(row, {
         Size = UDim2.fromOffset(116, 28),
-        Position = UDim2.new(1, -118, 0.5, -14),
+        Position = UDim2.new(1, -126, 0.5, -14),
         BackgroundColor3 = Theme.track,
+        BackgroundTransparency = 0,
         Text = "",
         ZIndex = 2,
     })
@@ -2336,6 +2261,7 @@ function UI:AddColor(sec, name, flag, opts)
         Size = UDim2.fromOffset(30, 26),
         Position = UDim2.new(1, -40, 0.5, -13),
         BackgroundColor3 = Theme.card,
+        BackgroundTransparency = 0,
         Text = "",
         ZIndex = 2,
     })
@@ -2518,6 +2444,7 @@ function UI:MakeKeyChip(row, flag, xOffset, wide)
         Size = UDim2.fromOffset(chipW, chipH),
         Position = UDim2.new(1, xOffset, 0.5, -chipH / 2),
         BackgroundColor3 = Theme.track,
+        BackgroundTransparency = 0,
         Text = "",
         ZIndex = 3,
     })
@@ -2610,13 +2537,13 @@ function UI:AddTextbox(sec, name, flag, opts)
         TextSize = 12,
         TextColor3 = Theme.text,
         Position = UDim2.new(0, 12, 0, 0),
-        Size = UDim2.new(1, -152, 1, 0),
+        Size = UDim2.new(1, -142, 1, 0),
         ZIndex = 2,
     }), "TextColor3", "text")
     self:AttachTooltip(row, opts.tooltip)
     local box = new("TextBox", {
         Size = UDim2.fromOffset(116, 28),
-        Position = UDim2.new(1, -118, 0.5, -14),
+        Position = UDim2.new(1, -126, 0.5, -14),
         BackgroundColor3 = Theme.track,
         BorderSizePixel = 0,
         Font = Enum.Font.Code,
@@ -2646,9 +2573,10 @@ function UI:AddButton(sec, name, callback, opts)
     local isAccent = opts.accent == true
     local isDanger = opts.danger == true
     local b = btn(sec.Body, {
-        Size = UDim2.new(1, -20, 0, 34),
+        Size = UDim2.new(1, -24, 0, 34),
         LayoutOrder = rowSlot(sec),
         BackgroundColor3 = Theme.track,
+        BackgroundTransparency = 0,
         Text = name,
         Font = Enum.Font.GothamMedium,
         TextSize = 11,
@@ -2813,9 +2741,6 @@ function UI:FinishBind(keyName)
         Keys[flag].toggled = false
         if flag == "__menu" then
             Cfg.menu_key = keyName
-            if self.MenuChipText then
-                self.MenuChipText.Text = "MENU  " .. tostring(keyName)
-            end
         end
         self:RefreshKeys()
         self:RefreshKeyList()
@@ -3299,7 +3224,7 @@ function UI:BuildWorldTabs()
 
 
     -- ============================== SETTINGS ============================
-    local setTab = self:Tab("Settings", "Configs, menu and interface")
+    local setTab = self:Tab("Settings", "Configs, menu, interface and misc")
     s = self:Section(setTab, "Configuration", "Left")
     self:AddTextbox(s, "Config Name", "config_name", { placeholder = "default" })
     self:AddButton(s, "Save Config", function()
@@ -3327,8 +3252,12 @@ function UI:BuildWorldTabs()
     self:AddToggle(s, "Watermark", "watermark")
     self:AddToggle(s, "Keybind List", "keybind_list")
 
-    s = self:Section(setTab, "Session", "Right")
+    s = self:Section(setTab, "Misc", "Right")
     self.StatusLabel = self:AddLabel(s, "VESPER v" .. State.version .. "  |  executor: " .. executorName(), { wrap = true, height = 32 })
+    self:AddButton(s, "Re-apply World Settings", function()
+        if ApplyWorld then ApplyWorld() end
+        self:Notify("World", "Settings re-applied", 2, Theme.accent)
+    end)
     self:AddButton(s, "Unload VESPER", function()
         if self.Actions and self.Actions.Unload then self.Actions.Unload() end
     end, { danger = true })
