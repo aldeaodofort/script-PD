@@ -16,7 +16,7 @@
 ================================================================================
 ]]
 
-local BASE_URL = "https://raw.githubusercontent.com/<USER>/<REPO>/main"
+local BASE_URL = "https://raw.githubusercontent.com/aldeaodofort/script-PD/main"
 local EXPECTED_CREATOR = 3765739 -- Project Delta
 
 if game.CreatorId and game.CreatorId ~= EXPECTED_CREATOR then
