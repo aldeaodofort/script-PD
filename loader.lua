@@ -2,16 +2,15 @@
 ================================================================================
   VESPER loader  --  Project Delta  (Roblox / Luau)
 --------------------------------------------------------------------------------
-  No executor (Orion), depois de publicar os arquivos no GitHub:
+  No executor (Orion):
 
-      loadstring(game:HttpGet("https://raw.githubusercontent.com/<USER>/<REPO>/main/loader.lua"))()
+      loadstring(game:HttpGet("https://raw.githubusercontent.com/aldeaodofort/script-PD/refs/heads/main/loader.lua"))()
 
   O loader baixa o vesper.lua do mesmo repo (com cache-buster) e executa.
   Para ir direto no script (sem loader):
 
-      loadstring(game:HttpGet("https://raw.githubusercontent.com/<USER>/<REPO>/main/vesper.lua"))()
+      loadstring(game:HttpGet("https://raw.githubusercontent.com/aldeaodofort/script-PD/refs/heads/main/vesper.lua"))()
 
-  Troque <USER> e <REPO> nos dois lugares (aqui e no vesper.lua -> cabecalho).
   O GitHub precisa servir os arquivos como texto puro (raw.githubusercontent.com).
 ================================================================================
 ]]
@@ -36,7 +35,7 @@ if not ok then
 end
 if type(src) ~= "string" or #src < 1000 then
     -- 404 do GitHub vem como string curta ("404: Not Found") ou vazio
-    warn("[VESPER] loader: resposta invalida do GitHub (" .. tostring(src and #src) .. " bytes). Confira <USER>/<REPO> e se o arquivo e publico.")
+    warn("[VESPER] loader: resposta invalida do GitHub (" .. tostring(src and #src) .. " bytes). Confira o repo e se o arquivo e publico.")
     return
 end
 

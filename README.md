@@ -1,35 +1,54 @@
 # VESPER — Project Delta
 
-Cheat single-file em Luau para **Project Delta** (Roblox, place `7336302630`). GUI própria em `ScreenGui` (sem ImGui), tema escuro com accent configurável, configs em JSON, loader via `loadstring`/GitHub.
+Cheat single-file em Luau para **Project Delta** (Roblox, place `7336302630`). GUI própria em `ScreenGui` (sem ImGui) com visual escuro monocromático estilo executor (janela OLED quase preta, sidebar com badges, top bar com busca/filtro/Save, cards com header em CAPS), accent configurável (default branco), configs em JSON, loader via `loadstring`/GitHub.
 
 ```
 vesper/
-├── vesper.lua   # cheat completo (GUI + runtime)  4891 linhas / ~188 KB
+├── vesper.lua   # cheat completo (GUI + runtime)  5253 linhas / ~197 KB
 ├── loader.lua   # loader loadstring (baixa o vesper.lua do repo)
 └── README.md
 ```
 
 ## Publicar no GitHub
 
-1. Crie um repo público (ou use qualquer repo seu; o `raw.githubusercontent` só funciona com repo **público**).
-2. Suba `vesper.lua`, `loader.lua` e `README.md` na branch `main`.
-3. No `loader.lua`, troque `<USER>/<REPO>` em `BASE_URL`.
-4. Opcional: troque também o placeholder no cabeçalho do `vesper.lua` (só comentário).
+O repo já é `aldeaodofort/script-PD` (branch `main`). O `loader.lua` aponta para:
+
+```
+https://raw.githubusercontent.com/aldeaodofort/script-PD/main
+```
+
+Suba `vesper.lua`, `loader.lua` e `README.md` na branch `main` do repo público. O `raw.githubusercontent.com` só serve repo **público**.
 
 ## Uso no Orion
 
 ```lua
 -- com loader (recomendado: atualiza sozinho quando você der push no repo)
-loadstring(game:HttpGet("https://raw.githubusercontent.com/<USER>/<REPO>/main/loader.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/aldeaodofort/script-PD/refs/heads/main/loader.lua"))()
 
 -- ou direto no script
-loadstring(game:HttpGet("https://raw.githubusercontent.com/<USER>/<REPO>/main/vesper.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/aldeaodofort/script-PD/refs/heads/main/vesper.lua"))()
 ```
 
 - Injete **com o jogo já carregado** (o script espera `game.Loaded`; o guard de `CreatorId` barra lugar errado).
 - O menu abre visível. **RightShift** (configurável em Settings → Menu → Menu Key) mostra/esconde.
 - Reinjetar o script descarrega a instância anterior sozinho (`getgenv().VESPER:Unload()`).
-- Descarregar: botão **Unload VESPER** (Settings) ou `getgenv().VESPER:Unload()` — restaura hooks, FOV, gravidade, mundo, skins etc.
+- Descarregar: botão **Unload VESPER** (Settings), o ícone **X** da top bar, ou `getgenv().VESPER:Unload()` — restaura hooks, FOV, gravidade, mundo, skins etc.
+
+## Interface
+
+- Janela 860×540 arrastável (pela top bar ou pela área do logo), escala em Settings → Interface → UI Scale.
+- **Sidebar (176 px)**: logo `V` + `VESPER / PROJECT DELTA`, 9 tabs com badge monograma (Aimbot `A`, Silent `S`, Weapon `W`, Movement `M`, Visuals `V`, Camera `C`, World `O`, Loot & Misc `L`, Settings `G`) — tab ativa em pill `#202028` com badge branco e texto branco; card de usuário no rodapé (avatar `V`, `vesper v1.0.1`, `@<executor>`).
+- **Top bar (52 px)**:
+  - Campo de busca (`Search settings...`, prefixo `/`) — filtra os widgets por nome em todas as tabs, ao vivo.
+  - Pill de filtro `All ▾` — `All` / `Enabled` (só toggles ligados) / `Keybound` (só flags com tecla atribuída). Seções sem nenhuma linha visível somem.
+  - Botão branco **Save** — salva o config atual (`vesper/configs/<nome>.json`), igual a Settings → Save Config.
+  - 4 botões-ícone com tooltip: `L` Load config, `R` Reset to defaults, `W` re-aplicar World, `X` Unload VESPER.
+  - Keycap branco `MENU  <tecla>` — mostra a tecla atual do menu (atualiza ao trocar em Settings ou via FinishBind).
+- **Strip de tab**: pill com dot + título da tab ativa (`TabTitle`) e o subtítulo ao lado (`TabSub`).
+- **Seções**: cards `#101014` com borda `#16161c`, cantos 10, header em CAPS 10 px cinza (`OUTPUT`-style), corpo com linhas de 30/40 px.
+- **Widgets**: switches 32×18 (trilho branco/accent + knob escuro quando on, trilho `#202028` + knob cinza quando off); sliders com valor em `Enum.Font.Code`; dropdowns e popups `#15151a` com borda `#1e1e25`; keychips em `Enum.Font.Code` que ficam brancos com texto preto quando ativos ou em binding (`...`); botões accent brancos com texto preto, danger escuro com texto vermelho claro; texto normal `#f0f0f4`, secundário `#9a9aa5`, muted `#60606c`.
+- **Accent**: default branco `{0.93, 0.93, 0.96}` (Settings → Interface → Accent Color); `ApplyAccent()` propaga para switches, sliders, badges, keychips, dot da tab, watermark e círculos de FOV. Cores default de FOV/highlight/tracer acompanham o branco; `col_silent_fov` fica azul `{0.38, 0.65, 0.98}` de propósito.
+- HUD: watermark em `Enum.Font.Code` (`VESPER v1.0.1  |  60 fps  |  30 ms`), keybind list e círculos de FOV/Silent FOV.
 
 ## Tabs e features
 
@@ -68,6 +87,7 @@ Cada toggle com keybind aceita: clique no chip → tecle a tecla → `Hold` / `T
 - `vesper/autoload.txt` — nome do config carregado no próximo inject (ligado pelo toggle **Autoload on Inject**).
 - Valores são validados no load (cores clamp 0–1, números inválidos/NaN descartados, chaves desconhecidas ignoradas).
 - Sem `writefile` no executor: botões de config avisam "executor sem writefile/readfile" e o resto funciona normal.
+- O botão **Save** da top bar grava o mesmo arquivo que Settings → Save Config (usa `Cfg.config_name`).
 
 ## Como funciona (mecânica)
 
@@ -81,16 +101,20 @@ Cada toggle com keybind aceita: clique no chip → tecle a tecla → `Hold` / `T
 - **Resolver**: desloca a origem do projétil (e o root do personagem) em Y — espelha o método do rathack (resolver → para baixo, reverse → para cima).
 - **Movimento**: loop 20 Hz — WalkSpeed / `TranslateBy` / CFrame, bhop por `Humanoid.Jump`, nofall via `ChangeState(Landed)`, spiderman com raycast de 5 studs + estado `Climbing`, overrides de `JumpHeight`/`HipHeight`/`MaxSlopeAngle`/`Gravity` (originais restaurados ao desligar/unload).
 - **World**: `Lighting.FogEnd`, `PostEffect.Enabled`, `Terrain.Clouds.Enabled`, `sethiddenproperty(Terrain,"Decoration",…)`, foliage `SpawnerZones` (MeshPart com SurfaceAppearance → Transparency 0.95), ParticleEmitters de `NoCollision.WeatherEffectArea`, `Lighting.ClockTime`, `GlobalShadows` — tudo com originais salvos e restaurados.
+- **Filtro/busca da top bar**: cada widget registra a própria linha com `UI:TrackRow(row, flag, name, sec)`; `UI:ApplyFilters()` esconde linhas/seções que não batem com `UI.Query` (substring, case-insensitive) e `UI.FilterMode` (`All` / `Enabled` / `Keybound`); roda em `SetSearch`, `SetFilter`, `SelectTab`, `OnConfigChanged` (modo Enabled) e `RefreshKeys` (modo Keybound).
 
 ## Verificado vs. não verificado
 
 **Verificado:**
-- `vesper.lua` compila com `luau-compile --binary` (exit 0, 0 erros) — Luau 0.6xx standalone.
+- `vesper.lua` (v1.0.1, 5253 linhas) e `loader.lua` compilam com `luau-compile --binary` (exit 0, 0 erros) — Luau standalone.
 - Flags da UI ↔ runtime ↔ `defaultConfig`: 173 flags de UI batem com 173 chaves do `defaultConfig` (fora `__menu`, que vive em `Keys`); todos os `Cfg.*` lidos no runtime existem no defaultConfig; `luau-analyze` sem nenhum `TypeError`/`UnknownSymbol` (só `Unknown global` de API de executor/Roblox, esperado sem definições).
+- Restyle: todos os widgets de UI registram linha para o filtro (`AddToggle`, `AddSlider`, `AddDropdown`, `AddColor`, `AddKeybind`, `AddTextbox`, `AddButton`, `AddLabel`); `Theme` sem referência antiga pendente; `TopLine`/gradiente violeta removidos; `Col fov/highlight/tracer` e `accent` default brancos.
 - Semântica de hooks espelhada linha a linha do rathack (CreateBullet, updateClient, namecall GetAttribute/InvokeServer/GetPivot/FireServer/SetAttribute, __newindex, resolver, movimento, auto-loot, AddHit, tracer, mine trigger) e do código-fonte decompilado do cliente (pd_src_fps, pd_src_charcontroller, pd_InteractionFunctions, FLE).
 - Correções aplicadas após leitura do fonte: `Reload` não recebe 9e9 (2º arg é enum 1/2/3/30 — o hack do rathack estava comentado); `LegFracture` retorna `0` (número), não `false`; `sprintwhileshoot` só filtra o traceback de `Modules.FPS`; `MovementModifier` etc.
 
 **Não verificado ao vivo (falta rodar no Orion com o jogo):**
+- Aparência final do restyle (espaçamento dos botões da top bar, pill da tab, chips, popup do filtro) — só confirmável vendo no Orion; precisa reinjetar o script para carregar a v1.0.1.
+- Busca/filtro: `UI:ApplyFilters` funciona sobre `Visible` de `Frame` e `ScrollingFrame`; conferir se o layout com `UIListLayout` reflui como esperado e se `AutomaticSize` da strip não corta títulos longos.
 - Achar `Modules.FPS`/`Bullet` via `getgc` no Orion 0.751 (nome do módulo e tabela — se o `getgc` não achar, o retry roda a cada 5 s e o log avisa).
 - `Instant Reload` depender só do `AdjustSpeed(9e9)` nas tracks (server-side segue normal; o efeito exato depende do servidor do PD).
 - Comportamento exato de: Fire Underwater (patch FLE), Sprint While Shooting (regex do traceback), Third Person (offset de camera), Viewmodel Offset, Skin Changer, Explode Mines (firetouchinterest), World toggles (nomes de propriedade como `Decoration`), Instant Hit e Hit Override (anti-cheat do PD pode ou não validar esses remotes — o filtro de report do CharacterController está aplicado).

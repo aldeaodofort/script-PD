@@ -1,9 +1,9 @@
 --[[
 ================================================================================
   VESPER  --  Project Delta  (Roblox / Luau)
-  Version 1.0.0  |  single-file build: GUI + runtime
+  Version 1.0.1  |  single-file build: GUI + runtime
   -----------------------------------------------------------------------------
-  Load    : loadstring(game:HttpGet("https://raw.githubusercontent.com/<user>/<repo>/main/vesper.lua"))()
+  Load    : loadstring(game:HttpGet("https://raw.githubusercontent.com/aldeaodofort/script-PD/refs/heads/main/loader.lua"))()
   Unload  : Settings -> Unload   |   getgenv().VESPER:Unload()
   Folder  : vesper/  (configs em vesper/configs/<nome>.json)
 ================================================================================
@@ -101,7 +101,7 @@ end
 local State = {
     alive = true,
     started = os.clock(),
-    version = "1.0.0",
+    version = "1.0.1",
     char = nil,
     root = nil,
     hum = nil,
@@ -379,10 +379,10 @@ local function defaultConfig()
         col_ai_dist = { r = 0.80, g = 0.72, b = 0.45 },
         col_ai_health = { r = 0.20, g = 0.83, b = 0.60 },
         col_veh = { r = 0.38, g = 0.65, b = 0.98 },
-        col_fov = { r = 0.55, g = 0.36, b = 0.96 },
+        col_fov = { r = 0.93, g = 0.93, b = 0.96 },
         col_silent_fov = { r = 0.38, g = 0.65, b = 0.98 },
-        col_highlight = { r = 0.55, g = 0.36, b = 0.96 },
-        col_tracer = { r = 0.55, g = 0.36, b = 0.96 },
+        col_highlight = { r = 0.93, g = 0.93, b = 0.96 },
+        col_tracer = { r = 0.93, g = 0.93, b = 0.96 },
         col_corpse = { r = 0.65, g = 0.65, b = 0.72 },
         col_container = { r = 0.98, g = 0.75, b = 0.14 },
         col_exit = { r = 0.20, g = 0.83, b = 0.60 },
@@ -427,7 +427,7 @@ local function defaultConfig()
         -- ================== UI ====================
         watermark = true,
         keybind_list = true,
-        accent = { r = 0.55, g = 0.36, b = 0.96 },
+        accent = { r = 0.93, g = 0.93, b = 0.96 },
         ui_scale = 1,
         notify_hits = true,
 
@@ -718,18 +718,21 @@ end
 --==============================================================================
 -- 9. UI LIBRARY -- THEME + CORE
 --==============================================================================
+-- paleta estilo executor (Orion): OLED quase preto, monocromatico, flat
 local Theme = {
-    accent = Color3.fromRGB(140, 92, 245),
-    accentDark = Color3.fromRGB(92, 60, 180),
-    bg = Color3.fromRGB(12, 12, 18),
-    sidebar = Color3.fromRGB(16, 16, 24),
-    panel = Color3.fromRGB(20, 20, 30),
-    panel2 = Color3.fromRGB(27, 27, 40),
-    panel3 = Color3.fromRGB(34, 34, 50),
-    border = Color3.fromRGB(42, 42, 62),
-    text = Color3.fromRGB(236, 236, 245),
-    sub = Color3.fromRGB(140, 140, 165),
-    muted = Color3.fromRGB(95, 95, 120),
+    accent = Color3.fromRGB(236, 236, 242),
+    accentDark = Color3.fromRGB(150, 150, 162),
+    bg = Color3.fromRGB(10, 10, 12),
+    sidebar = Color3.fromRGB(13, 13, 16),
+    panel = Color3.fromRGB(16, 16, 20),
+    panel2 = Color3.fromRGB(21, 21, 26),
+    panel3 = Color3.fromRGB(32, 32, 40),
+    border = Color3.fromRGB(30, 30, 37),
+    borderSoft = Color3.fromRGB(22, 22, 28),
+    text = Color3.fromRGB(240, 240, 244),
+    sub = Color3.fromRGB(150, 150, 161),
+    muted = Color3.fromRGB(96, 96, 108),
+    key = Color3.fromRGB(235, 235, 242),
     danger = Color3.fromRGB(239, 68, 68),
     success = Color3.fromRGB(52, 211, 153),
     warn = Color3.fromRGB(251, 191, 36),
@@ -748,6 +751,10 @@ local UI = {
     Binding = nil,
     DragState = nil,
     Widgets = 0,
+    Rows = {},
+    Sections = {},
+    Query = "",
+    FilterMode = "All",
 }
 
 local ApplyWorld, ApplyFov
@@ -827,6 +834,59 @@ function UI:RegisterRefresh(flag, fn)
     table.insert(self.Refreshers[flag], fn)
 end
 
+local function shade(c, f)
+    return Color3.new(clamp(c.R * f, 0, 1), clamp(c.G * f, 0, 1), clamp(c.B * f, 0, 1))
+end
+
+-- registra uma linha de widget para o filtro/busca da top bar
+function UI:TrackRow(row, flag, name, sec)
+    table.insert(self.Rows, {
+        row = row,
+        flag = flag,
+        label = string.lower(name or ""),
+        sec = sec and sec.Frame or nil,
+    })
+end
+
+-- aplica busca (top bar) + filtro (All / Enabled / Keybound) em todas as tabs
+-- botoes e labels (flag == nil) nao sao filtrados por Enabled/Keybound: continuam acessiveis
+function UI:ApplyFilters()
+    local q = self.Query or ""
+    local mode = self.FilterMode or "All"
+    local visibleSec = {}
+    for _, r in ipairs(self.Rows) do
+        local vis = true
+        if q ~= "" and not string.find(r.label, q, 1, true) then vis = false end
+        if vis and r.flag ~= nil then
+            if mode == "Enabled" then
+                vis = (Cfg[r.flag] == true)
+            elseif mode == "Keybound" then
+                local kb = Keys[r.flag]
+                vis = (kb ~= nil and kb.key ~= "None")
+            end
+        end
+        if r.row.Visible ~= vis then r.row.Visible = vis end
+        if vis and r.sec then visibleSec[r.sec] = true end
+    end
+    for _, sf in ipairs(self.Sections) do
+        local vis = visibleSec[sf] == true
+        if sf.Visible ~= vis then sf.Visible = vis end
+    end
+end
+
+function UI:SetSearch(text)
+    local q = string.lower((string.gsub(tostring(text or ""), "^%s*(.-)%s*$", "%1")))
+    if q == (self.Query or "") then return end
+    self.Query = q
+    self:ApplyFilters()
+end
+
+function UI:SetFilter(mode)
+    self.FilterMode = mode
+    if self.FilterLabel then self.FilterLabel.Text = mode end
+    self:ApplyFilters()
+end
+
 function UI:RefreshFlag(flag)
     local list = self.Refreshers[flag]
     if list then
@@ -863,6 +923,7 @@ function UI:OnConfigChanged(flag)
     elseif flag == "keybind_list" and self.KeyList then
         self.KeyList.Visible = Cfg.keybind_list == true
     end
+    if self.FilterMode == "Enabled" and self.ApplyFilters then pcall(self.ApplyFilters, self) end
     if ApplyWorld then pcall(ApplyWorld) end
 end
 
@@ -891,7 +952,7 @@ function UI:Init()
     self.FovLayer = new("Frame", { Name = "FOV", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, self.ScreenGui)
     self.Window = new("Frame", {
         Name = "Window",
-        Size = UDim2.fromOffset(780, 520),
+        Size = UDim2.fromOffset(860, 540),
         Position = UDim2.fromScale(0.5, 0.5),
         AnchorPoint = Vector2.new(0.5, 0.5),
         BackgroundColor3 = Theme.bg,
@@ -899,7 +960,7 @@ function UI:Init()
         ClipsDescendants = true,
         Active = true,
     }, self.ScreenGui)
-    corner(self.Window, 12)
+    corner(self.Window, 10)
     self.WindowStroke = stroke(self.Window, Theme.border, 1)
     self.UIScale = new("UIScale", { Scale = clamp(tonumber(Cfg.ui_scale) or 1, 0.6, 1.6) }, self.Window)
 
@@ -917,7 +978,7 @@ function UI:Init()
     self.TooltipFrame = new("Frame", {
         Size = UDim2.fromOffset(220, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
-        BackgroundColor3 = Theme.panel3,
+        BackgroundColor3 = Theme.panel2,
         BorderSizePixel = 0,
         Visible = false,
         ZIndex = 200,
@@ -926,7 +987,7 @@ function UI:Init()
     stroke(self.TooltipFrame, Theme.border, 1)
     new("UIPadding", {
         PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6),
-        PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8),
+        PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9),
     }, self.TooltipFrame)
     self.TooltipText = label(self.TooltipFrame, {
         Size = UDim2.new(1, 0, 0, 0),
@@ -939,55 +1000,57 @@ function UI:Init()
         ZIndex = 201,
     })
 
-    -- top accent line
-    local topLine = new("Frame", {
-        Name = "TopLine",
-        Size = UDim2.new(1, 0, 0, 2),
-        BackgroundColor3 = Theme.accent,
-        BorderSizePixel = 0,
-        ZIndex = 5,
-    }, self.Window)
-    new("UIGradient", {
-        Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Color3.fromRGB(139, 92, 246)),
-            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(96, 165, 250)),
-            ColorSequenceKeypoint.new(1, Color3.fromRGB(139, 92, 246)),
-        }),
-    }, topLine)
-
-    -- sidebar
+    -- sidebar (nav estilo Orion: logo com badge, itens em pill, card embaixo)
+    local SBW = 176
     local sidebar = new("Frame", {
         Name = "Sidebar",
-        Size = UDim2.new(0, 184, 1, 0),
+        Size = UDim2.new(0, SBW, 1, 0),
         BackgroundColor3 = Theme.sidebar,
         BorderSizePixel = 0,
     }, self.Window)
-    new("Frame", { Size = UDim2.new(0, 1, 1, 0), Position = UDim2.new(1, 0, 0, 0), BackgroundColor3 = Theme.border, BorderSizePixel = 0 }, sidebar)
+    new("Frame", { Size = UDim2.new(0, 1, 1, 0), Position = UDim2.new(1, 0, 0, 0), BackgroundColor3 = Theme.borderSoft, BorderSizePixel = 0 }, sidebar)
 
-    local logoArea = new("Frame", { Name = "LogoArea", Size = UDim2.new(1, 0, 0, 72), BackgroundTransparency = 1, Active = true }, sidebar)
+    local logoArea = new("Frame", { Name = "LogoArea", Size = UDim2.new(1, 0, 0, 64), BackgroundTransparency = 1, Active = true }, sidebar)
+    local logoBadge = new("Frame", {
+        Name = "LogoBadge",
+        Size = UDim2.fromOffset(28, 28),
+        Position = UDim2.new(0, 16, 0, 18),
+        BackgroundColor3 = Theme.panel3,
+        BorderSizePixel = 0,
+    }, logoArea)
+    corner(logoBadge, 7)
+    label(logoBadge, {
+        Text = "V",
+        Font = Enum.Font.GothamBold,
+        TextSize = 15,
+        TextColor3 = Theme.text,
+        Size = UDim2.fromScale(1, 1),
+        TextXAlignment = Enum.TextXAlignment.Center,
+        ZIndex = 2,
+    })
     label(logoArea, {
         Text = "VESPER",
         Font = Enum.Font.GothamBold,
-        TextSize = 23,
-        TextColor3 = Theme.accent,
-        Position = UDim2.new(0, 18, 0, 16),
-        Size = UDim2.new(1, -30, 0, 26),
+        TextSize = 16,
+        TextColor3 = Theme.text,
+        Position = UDim2.new(0, 52, 0, 17),
+        Size = UDim2.new(1, -58, 0, 18),
         ZIndex = 2,
     })
     label(logoArea, {
         Text = "PROJECT DELTA",
         Font = Enum.Font.GothamMedium,
         TextSize = 9,
-        TextColor3 = Theme.sub,
-        Position = UDim2.new(0, 19, 0, 42),
-        Size = UDim2.new(1, -30, 0, 12),
+        TextColor3 = Theme.muted,
+        Position = UDim2.new(0, 52, 0, 35),
+        Size = UDim2.new(1, -58, 0, 12),
         ZIndex = 2,
     })
 
     self.TabList = new("ScrollingFrame", {
         Name = "TabList",
-        Size = UDim2.new(1, 0, 1, -150),
-        Position = UDim2.new(0, 0, 0, 76),
+        Size = UDim2.new(1, 0, 1, -142),
+        Position = UDim2.new(0, 0, 0, 68),
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
         ScrollBarThickness = 2,
@@ -997,62 +1060,289 @@ function UI:Init()
         ScrollingDirection = Enum.ScrollingDirection.Y,
         VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar,
     }, sidebar)
-    new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 4) }, self.TabList)
-    new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, self.TabList)
+    new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 2) }, self.TabList)
+    new("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, self.TabList)
 
-    label(sidebar, {
-        Text = "v" .. State.version .. "  -  " .. executorName(),
+    -- card do usuario (igual ao canto inferior do Orion)
+    local userCard = new("Frame", {
+        Name = "UserCard",
+        Size = UDim2.new(1, -16, 0, 44),
+        Position = UDim2.new(0, 8, 1, -54),
+        BackgroundTransparency = 1,
+    }, sidebar)
+    local avatar = new("Frame", {
+        Size = UDim2.fromOffset(30, 30),
+        Position = UDim2.new(0, 4, 0.5, -15),
+        BackgroundColor3 = Theme.panel3,
+        BorderSizePixel = 0,
+    }, userCard)
+    corner(avatar, UDim.new(1, 0))
+    label(avatar, {
+        Text = "V",
+        Font = Enum.Font.Code,
+        TextSize = 13,
+        TextColor3 = Theme.text,
+        Size = UDim2.fromScale(1, 1),
+        TextXAlignment = Enum.TextXAlignment.Center,
+    })
+    label(userCard, {
+        Text = "vesper  v" .. State.version,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 12,
+        TextColor3 = Theme.text,
+        Position = UDim2.new(0, 42, 0, 6),
+        Size = UDim2.new(1, -44, 0, 16),
+        TextTruncate = Enum.TextTruncate.AtEnd,
+    })
+    label(userCard, {
+        Text = "@" .. string.lower(executorName()),
         TextSize = 10,
         TextColor3 = Theme.muted,
-        Position = UDim2.new(0, 18, 1, -28),
-        Size = UDim2.new(1, -30, 0, 16),
+        Position = UDim2.new(0, 42, 0, 23),
+        Size = UDim2.new(1, -44, 0, 14),
+        TextTruncate = Enum.TextTruncate.AtEnd,
     })
 
     -- content
     local content = new("Frame", {
         Name = "Content",
-        Size = UDim2.new(1, -184, 1, 0),
-        Position = UDim2.new(0, 184, 0, 0),
+        Size = UDim2.new(1, -SBW, 1, 0),
+        Position = UDim2.new(0, SBW, 0, 0),
         BackgroundTransparency = 1,
     }, self.Window)
 
-    local header = new("Frame", { Name = "Header", Size = UDim2.new(1, 0, 0, 54), BackgroundTransparency = 1, Active = true }, content)
-    self.TabTitle = label(header, {
-        Text = "",
-        Font = Enum.Font.GothamBold,
-        TextSize = 18,
-        Position = UDim2.new(0, 18, 0, 11),
-        Size = UDim2.new(1, -150, 0, 22),
-    })
-    self.TabSub = label(header, {
-        Text = "",
-        TextSize = 10,
-        TextColor3 = Theme.sub,
-        Position = UDim2.new(0, 19, 0, 33),
-        Size = UDim2.new(1, -150, 0, 12),
-    })
+    -- top bar: busca + filtro + Save (branco) + botoes de icone + keycap do menu
+    local header = new("Frame", { Name = "TopBar", Size = UDim2.new(1, 0, 0, 52), BackgroundTransparency = 1, Active = true }, content)
 
+    local searchBox = new("Frame", {
+        Name = "Search",
+        Size = UDim2.fromOffset(234, 30),
+        Position = UDim2.new(0, 12, 0, 11),
+        BackgroundColor3 = Theme.panel2,
+        BorderSizePixel = 0,
+        Active = true,
+    }, header)
+    corner(searchBox, 7)
+    stroke(searchBox, Theme.borderSoft, 1)
+    label(searchBox, {
+        Text = "/",
+        Font = Enum.Font.Code,
+        TextSize = 12,
+        TextColor3 = Theme.muted,
+        Position = UDim2.new(0, 10, 0, 0),
+        Size = UDim2.fromOffset(12, 30),
+    })
+    self.SearchInput = new("TextBox", {
+        Name = "SearchInput",
+        Size = UDim2.new(1, -30, 1, 0),
+        Position = UDim2.new(0, 22, 0, 0),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextColor3 = Theme.text,
+        PlaceholderText = "Search settings...",
+        PlaceholderColor3 = Theme.muted,
+        ClearTextOnFocus = false,
+        Text = "",
+        TextXAlignment = Enum.TextXAlignment.Left,
+        ZIndex = 2,
+    }, searchBox)
+    self.SearchInput.TextChanged:Connect(function(txt)
+        self:SetSearch(txt)
+    end)
+
+    local filterBtn = btn(header, {
+        Name = "Filter",
+        Size = UDim2.fromOffset(82, 28),
+        Position = UDim2.new(1, -430, 0, 12),
+        BackgroundColor3 = Theme.panel2,
+        Text = "",
+        ZIndex = 2,
+    })
+    corner(filterBtn, 7)
+    stroke(filterBtn, Theme.borderSoft, 1)
+    self.FilterLabel = label(filterBtn, {
+        Text = self.FilterMode or "All",
+        TextSize = 11,
+        TextColor3 = Theme.sub,
+        Position = UDim2.new(0, 10, 0, 0),
+        Size = UDim2.new(1, -24, 1, 0),
+        ZIndex = 3,
+    })
+    label(filterBtn, {
+        Text = "v",
+        Font = Enum.Font.Code,
+        TextSize = 9,
+        TextColor3 = Theme.muted,
+        Position = UDim2.new(1, -16, 0, 0),
+        Size = UDim2.fromOffset(12, 28),
+        TextXAlignment = Enum.TextXAlignment.Center,
+        ZIndex = 3,
+    })
+    filterBtn.MouseButton1Click:Connect(function()
+        self:OpenPopup(filterBtn, 132, function(panel)
+            local list = new("Frame", {
+                Size = UDim2.new(1, 0, 0, 0),
+                AutomaticSize = Enum.AutomaticSize.Y,
+                BackgroundTransparency = 1,
+                ZIndex = 102,
+            }, panel)
+            new("UIPadding", {
+                PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4),
+                PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4),
+            }, list)
+            new("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, list)
+            for i, mode in ipairs({ "All", "Enabled", "Keybound" }) do
+                local sel = self.FilterMode == mode
+                local opt = btn(list, {
+                    Size = UDim2.new(1, 0, 0, 24),
+                    LayoutOrder = i,
+                    BackgroundColor3 = Theme.panel3,
+                    BackgroundTransparency = sel and 0 or 1,
+                    Text = mode,
+                    TextSize = 11,
+                    TextColor3 = sel and Theme.text or Theme.sub,
+                    TextXAlignment = Enum.TextXAlignment.Left,
+                    ZIndex = 103,
+                })
+                corner(opt, 5)
+                new("UIPadding", { PaddingLeft = UDim.new(0, 8) }, opt)
+                opt.MouseEnter:Connect(function()
+                    if not sel then opt.BackgroundTransparency = 0.55 end
+                end)
+                opt.MouseLeave:Connect(function()
+                    if not sel then opt.BackgroundTransparency = 1 end
+                end)
+                opt.MouseButton1Click:Connect(function()
+                    self:SetFilter(mode)
+                    self:ClosePopup()
+                end)
+            end
+        end)
+    end)
+
+    local saveBtn = btn(header, {
+        Name = "Save",
+        Size = UDim2.fromOffset(70, 28),
+        Position = UDim2.new(1, -340, 0, 12),
+        BackgroundColor3 = Theme.key,
+        Text = "Save",
+        Font = Enum.Font.GothamBold,
+        TextSize = 12,
+        TextColor3 = Theme.bg,
+        ZIndex = 2,
+    })
+    corner(saveBtn, 7)
+    saveBtn.MouseEnter:Connect(function() saveBtn.BackgroundTransparency = 0.12 end)
+    saveBtn.MouseLeave:Connect(function() saveBtn.BackgroundTransparency = 0 end)
+    saveBtn.MouseButton1Click:Connect(function()
+        if self.Actions and self.Actions.SaveConfig then pcall(self.Actions.SaveConfig) end
+    end)
+    self:AttachTooltip(saveBtn, "Save config (same as Settings -> Save Config)")
+
+    local iconRow = new("Frame", {
+        Name = "TopIcons",
+        Size = UDim2.fromOffset(130, 28),
+        Position = UDim2.new(1, -262, 0, 12),
+        BackgroundTransparency = 1,
+    }, header)
+    new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, iconRow)
+
+    local function topIcon(glyph, order, tip, cb)
+        local b = btn(iconRow, {
+            Size = UDim2.fromOffset(28, 28),
+            LayoutOrder = order,
+            BackgroundColor3 = Theme.panel2,
+            Text = glyph,
+            Font = Enum.Font.Code,
+            TextSize = 12,
+            TextColor3 = Theme.sub,
+            ZIndex = 2,
+        })
+        corner(b, 7)
+        stroke(b, Theme.borderSoft, 1)
+        b.MouseEnter:Connect(function()
+            b.BackgroundColor3 = Theme.panel3
+            b.TextColor3 = Theme.text
+        end)
+        b.MouseLeave:Connect(function()
+            b.BackgroundColor3 = Theme.panel2
+            b.TextColor3 = Theme.sub
+        end)
+        b.MouseButton1Click:Connect(function() pcall(cb) end)
+        self:AttachTooltip(b, tip)
+        return b
+    end
+    topIcon("L", 1, "Load config", function() if self.Actions and self.Actions.LoadConfig then self.Actions.LoadConfig() end end)
+    topIcon("R", 2, "Reset to defaults", function() if self.Actions and self.Actions.ResetConfig then self.Actions.ResetConfig() end end)
+    topIcon("W", 3, "Re-apply world settings", function()
+        if ApplyWorld then ApplyWorld() end
+        self:Notify("World", "Settings re-applied", 2, Theme.sub)
+    end)
+    topIcon("X", 4, "Unload VESPER", function() if self.Actions and self.Actions.Unload then self.Actions.Unload() end end)
+
+    -- keycap do menu (estilo LEFTSHIFT/TAB da screenshot)
     local keyChip = new("Frame", {
         Name = "MenuChip",
-        Size = UDim2.fromOffset(100, 22),
-        Position = UDim2.new(1, -116, 0, 16),
-        BackgroundColor3 = Theme.panel2,
+        Size = UDim2.fromOffset(112, 28),
+        Position = UDim2.new(1, -124, 0, 12),
+        BackgroundColor3 = Theme.key,
         BorderSizePixel = 0,
     }, header)
     corner(keyChip, 6)
     self.MenuChipText = label(keyChip, {
         Text = "MENU  " .. tostring(Cfg.menu_key),
+        Font = Enum.Font.Code,
         TextSize = 10,
-        TextColor3 = Theme.sub,
+        TextColor3 = Theme.bg,
         Size = UDim2.new(1, 0, 1, 0),
         TextXAlignment = Enum.TextXAlignment.Center,
     })
-    new("Frame", { Size = UDim2.new(1, 0, 0, 1), Position = UDim2.new(0, 0, 1, 0), BackgroundColor3 = Theme.border, BorderSizePixel = 0 }, header)
+
+    -- strip de "tab" (pill com dot) logo abaixo da top bar
+    local strip = new("Frame", { Name = "Strip", Size = UDim2.new(1, 0, 0, 36), Position = UDim2.new(0, 0, 0, 52), BackgroundTransparency = 1 }, content)
+    new("Frame", { Size = UDim2.new(1, 0, 0, 1), Position = UDim2.new(0, 0, 1, 0), BackgroundColor3 = Theme.borderSoft, BorderSizePixel = 0 }, strip)
+    local stripRow = new("Frame", { Name = "StripRow", Size = UDim2.new(1, -24, 1, 0), Position = UDim2.new(0, 12, 0, 0), BackgroundTransparency = 1 }, strip)
+    new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }, stripRow)
+
+    local tabPill = new("Frame", {
+        Name = "TabPill",
+        Size = UDim2.new(0, 0, 0, 26),
+        AutomaticSize = Enum.AutomaticSize.X,
+        BackgroundColor3 = Theme.panel2,
+        BorderSizePixel = 0,
+        LayoutOrder = 1,
+    }, stripRow)
+    corner(tabPill, 7)
+    stroke(tabPill, Theme.borderSoft, 1)
+    new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, tabPill)
+    new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 7), VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }, tabPill)
+    local tabDot = new("Frame", { Size = UDim2.fromOffset(6, 6), BackgroundColor3 = Theme.accent, BorderSizePixel = 0, LayoutOrder = 1 }, tabPill)
+    corner(tabDot, 3)
+    table.insert(self.StaticAccent, function() tabDot.BackgroundColor3 = Theme.accent end)
+    self.TabTitle = label(tabPill, {
+        Text = "",
+        Font = Enum.Font.GothamMedium,
+        TextSize = 12,
+        TextColor3 = Theme.text,
+        Size = UDim2.new(0, 0, 0, 26),
+        AutomaticSize = Enum.AutomaticSize.X,
+        LayoutOrder = 2,
+    })
+    self.TabSub = label(stripRow, {
+        Text = "",
+        TextSize = 11,
+        TextColor3 = Theme.muted,
+        Size = UDim2.new(0, 0, 0, 26),
+        AutomaticSize = Enum.AutomaticSize.X,
+        LayoutOrder = 2,
+    })
 
     self.PageHost = new("Frame", {
         Name = "Pages",
-        Size = UDim2.new(1, 0, 1, -54),
-        Position = UDim2.new(0, 0, 0, 54),
+        Size = UDim2.new(1, 0, 1, -88),
+        Position = UDim2.new(0, 0, 0, 88),
         BackgroundTransparency = 1,
         ClipsDescendants = true,
     }, content)
@@ -1112,37 +1402,51 @@ function UI:AttachTooltip(obj, text)
     end)
 end
 
+-- monograma exibido no badge de cada tab da sidebar
+local TAB_BADGE = {
+    Aimbot = "A", Silent = "S", Weapon = "W", Movement = "M", Visuals = "V",
+    Camera = "C", World = "O", ["Loot & Misc"] = "L", Settings = "G",
+}
+
 function UI:Tab(name, subtitle)
     local order = #self.TabOrder + 1
     local tbtn = btn(self.TabList, {
         Name = "Tab_" .. name,
-        Size = UDim2.new(1, 0, 0, 36),
+        Size = UDim2.new(1, 0, 0, 34),
         LayoutOrder = order,
-        BackgroundColor3 = Theme.accent,
+        BackgroundColor3 = Theme.panel3,
         BackgroundTransparency = 1,
         Text = "",
         ZIndex = 2,
     })
-    corner(tbtn, 6)
+    corner(tbtn, 8)
 
-    local bar = new("Frame", {
-        Name = "Bar",
-        Size = UDim2.new(0, 3, 0, 16),
-        Position = UDim2.new(0, 0, 0.5, -8),
-        BackgroundColor3 = Theme.accent,
+    local badge = new("Frame", {
+        Name = "Badge",
+        Size = UDim2.fromOffset(22, 22),
+        Position = UDim2.new(0, 7, 0.5, -11),
+        BackgroundColor3 = Theme.panel2,
         BorderSizePixel = 0,
-        Visible = false,
         ZIndex = 3,
     }, tbtn)
-    corner(bar, 2)
+    corner(badge, 6)
+    local badgeTxt = label(badge, {
+        Text = TAB_BADGE[name] or string.sub(name, 1, 1),
+        Font = Enum.Font.GothamBold,
+        TextSize = 11,
+        TextColor3 = Theme.sub,
+        Size = UDim2.fromScale(1, 1),
+        TextXAlignment = Enum.TextXAlignment.Center,
+        ZIndex = 4,
+    })
 
     local txt = label(tbtn, {
         Text = name,
         Font = Enum.Font.GothamMedium,
         TextSize = 13,
         TextColor3 = Theme.sub,
-        Position = UDim2.new(0, 14, 0, 0),
-        Size = UDim2.new(1, -18, 1, 0),
+        Position = UDim2.new(0, 38, 0, 0),
+        Size = UDim2.new(1, -46, 1, 0),
         ZIndex = 3,
     })
 
@@ -1154,13 +1458,15 @@ function UI:Tab(name, subtitle)
         ScrollBarThickness = 2,
         ScrollBarImageColor3 = Theme.border,
         CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ScrollingDirection = Enum.ScrollingDirection.Y,
+        VerticalScrollBarInset = Enum.ScrollBarInset.ScrollBar,
         Visible = false,
         ClipsDescendants = true,
-        ScrollingDirection = Enum.ScrollingDirection.Y,
     }, self.PageHost)
     new("UIPadding", {
         PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14),
-        PaddingTop = UDim.new(0, 12), PaddingBottom = UDim.new(0, 20),
+        PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 22),
     }, page)
 
     local left = new("Frame", {
@@ -1186,8 +1492,10 @@ function UI:Tab(name, subtitle)
         Page = page,
         Left = left,
         Right = right,
-        Bar = bar,
+        Bar = nil,
         Text = txt,
+        Badge = badge,
+        BadgeText = badgeTxt,
     }
     self.Tabs[name] = tab
     table.insert(self.TabOrder, tab)
@@ -1196,7 +1504,7 @@ function UI:Tab(name, subtitle)
         self:SelectTab(tab)
     end)
     tbtn.MouseEnter:Connect(function()
-        if self.Current ~= tab then tbtn.BackgroundTransparency = 0.94 end
+        if self.Current ~= tab then tbtn.BackgroundTransparency = 0.6 end
     end)
     tbtn.MouseLeave:Connect(function()
         if self.Current ~= tab then tbtn.BackgroundTransparency = 1 end
@@ -1210,15 +1518,18 @@ function UI:SelectTab(tab)
     for _, t in ipairs(self.TabOrder) do
         local active = (t == tab)
         t.Page.Visible = active
-        t.Bar.Visible = active
-        t.Bar.BackgroundColor3 = Theme.accent
-        t.Button.BackgroundColor3 = Theme.accent
-        t.Button.BackgroundTransparency = active and 0.88 or 1
+        t.Button.BackgroundColor3 = Theme.panel3
+        t.Button.BackgroundTransparency = active and 0 or 1
         t.Text.TextColor3 = active and Theme.text or Theme.sub
+        if t.Badge then
+            t.Badge.BackgroundColor3 = active and Theme.accent or Theme.panel2
+            t.BadgeText.TextColor3 = active and Theme.bg or Theme.sub
+        end
     end
     self.Current = tab
     self.TabTitle.Text = tab.Name
     self.TabSub.Text = tab.Subtitle
+    if self.ApplyFilters then pcall(self.ApplyFilters, self) end
 end
 
 function UI:Section(tab, name, side)
@@ -1232,37 +1543,28 @@ function UI:Section(tab, name, side)
         LayoutOrder = #col:GetChildren() + 1,
         ClipsDescendants = false,
     }, col)
-    corner(section, 8)
-    stroke(section, Theme.border, 1)
+    corner(section, 10)
+    stroke(section, Theme.borderSoft, 1)
+    table.insert(self.Sections, section)
 
     local head = new("Frame", {
         Name = "Head",
-        Size = UDim2.new(1, 0, 0, 30),
+        Size = UDim2.new(1, 0, 0, 32),
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
     }, section)
-    local dot = new("Frame", {
-        Size = UDim2.fromOffset(3, 12),
-        Position = UDim2.new(0, 10, 0.5, -6),
-        BackgroundColor3 = Theme.accent,
-        BorderSizePixel = 0,
-    }, head)
-    corner(dot, 2)
-    table.insert(self.StaticAccent, function()
-        dot.BackgroundColor3 = Theme.accent
-    end)
     label(head, {
         Text = string.upper(name),
         Font = Enum.Font.GothamBold,
-        TextSize = 11,
-        TextColor3 = Theme.text,
-        Position = UDim2.new(0, 20, 0, 0),
-        Size = UDim2.new(1, -28, 1, 0),
+        TextSize = 10,
+        TextColor3 = Theme.sub,
+        Position = UDim2.new(0, 13, 0, 0),
+        Size = UDim2.new(1, -24, 1, 0),
     })
     new("Frame", {
         Size = UDim2.new(1, 0, 0, 1),
         Position = UDim2.new(0, 0, 1, 0),
-        BackgroundColor3 = Theme.border,
+        BackgroundColor3 = Theme.borderSoft,
         BorderSizePixel = 0,
     }, head)
 
@@ -1270,15 +1572,15 @@ function UI:Section(tab, name, side)
         Name = "Body",
         Size = UDim2.new(1, 0, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
-        Position = UDim2.new(0, 0, 0, 30),
+        Position = UDim2.new(0, 0, 0, 32),
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
     }, section)
     new("UIPadding", {
         PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8),
-        PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 6),
+        PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 8),
     }, body)
-    new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, body)
+    new("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, body)
 
     local sec = { Frame = section, Body = body, Count = 0, Name = name }
     function sec:nextOrder()
@@ -1291,6 +1593,8 @@ end
 --==============================================================================
 -- 11. UI LIBRARY -- WIDGETS (toggle / slider)
 --==============================================================================
+local SWITCH_OFF_KNOB = Color3.fromRGB(138, 138, 150)
+
 function UI:AddToggle(sec, name, flag, opts)
     opts = opts or {}
     local row = new("Frame", {
@@ -1303,14 +1607,15 @@ function UI:AddToggle(sec, name, flag, opts)
     label(row, {
         Text = name,
         TextSize = 13,
-        Position = UDim2.new(0, 2, 0, 0),
-        Size = UDim2.new(1, opts.keybind and -80 or -48, 1, 0),
+        TextColor3 = Theme.text,
+        Position = UDim2.new(0, 4, 0, 0),
+        Size = UDim2.new(1, opts.keybind and -80 or -50, 1, 0),
     })
     self:AttachTooltip(row, opts.tooltip)
 
     local sw = new("Frame", {
-        Size = UDim2.fromOffset(34, 18),
-        Position = UDim2.new(1, -36, 0.5, -9),
+        Size = UDim2.fromOffset(32, 18),
+        Position = UDim2.new(1, -34, 0.5, -9),
         BackgroundColor3 = Theme.panel3,
         BorderSizePixel = 0,
         ZIndex = 3,
@@ -1319,34 +1624,42 @@ function UI:AddToggle(sec, name, flag, opts)
     local knob = new("Frame", {
         Size = UDim2.fromOffset(14, 14),
         Position = UDim2.fromOffset(2, 2),
-        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BackgroundColor3 = SWITCH_OFF_KNOB,
         BorderSizePixel = 0,
         ZIndex = 4,
     }, sw)
     corner(knob, 7)
 
-    local function paint()
+    local function paint(animate)
         local v = Cfg[flag] == true
-        sw.BackgroundColor3 = v and Theme.accent or Theme.panel3
-        knob.Position = v and UDim2.fromOffset(18, 2) or UDim2.fromOffset(2, 2)
+        if animate then
+            TweenService:Create(sw, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                BackgroundColor3 = v and Theme.accent or Theme.panel3,
+            }):Play()
+        else
+            sw.BackgroundColor3 = v and Theme.accent or Theme.panel3
+        end
+        knob.Position = v and UDim2.fromOffset(16, 2) or UDim2.fromOffset(2, 2)
+        knob.BackgroundColor3 = v and Theme.bg or SWITCH_OFF_KNOB
     end
-    paint()
-    self:RegisterRefresh(flag, paint)
+    paint(false)
+    self:RegisterRefresh(flag, function() paint(false) end)
 
     local hit = btn(row, {
-        Size = UDim2.new(1, opts.keybind and -42 or 0, 1, 0),
+        Size = UDim2.new(1, 0, 1, 0),
         Text = "",
         ZIndex = 2,
     })
     hit.MouseButton1Click:Connect(function()
         Cfg[flag] = not Cfg[flag]
-        paint()
+        paint(true)
         self:OnConfigChanged(flag)
     end)
 
     if opts.keybind then
-        self:MakeKeyChip(row, flag, -80)
+        self:MakeKeyChip(row, flag, -74)
     end
+    self:TrackRow(row, flag, name, sec)
 end
 
 function UI:AddSlider(sec, name, flag, opts)
@@ -1359,7 +1672,7 @@ function UI:AddSlider(sec, name, flag, opts)
 
     local row = new("Frame", {
         Name = "Slider_" .. flag,
-        Size = UDim2.new(1, 0, 0, 42),
+        Size = UDim2.new(1, 0, 0, 40),
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
         LayoutOrder = sec:nextOrder(),
@@ -1367,22 +1680,24 @@ function UI:AddSlider(sec, name, flag, opts)
     label(row, {
         Text = name,
         TextSize = 13,
-        Position = UDim2.new(0, 2, 0, 0),
-        Size = UDim2.new(1, -70, 0, 18),
+        TextColor3 = Theme.text,
+        Position = UDim2.new(0, 4, 0, 2),
+        Size = UDim2.new(1, -76, 0, 18),
     })
     local val = label(row, {
         Text = "",
-        TextSize = 12,
+        Font = Enum.Font.Code,
+        TextSize = 11,
         TextColor3 = Theme.sub,
-        Position = UDim2.new(1, -68, 0, 0),
-        Size = UDim2.new(0, 68, 0, 18),
+        Position = UDim2.new(1, -74, 0, 2),
+        Size = UDim2.new(0, 70, 0, 18),
         TextXAlignment = Enum.TextXAlignment.Right,
     })
     self:AttachTooltip(row, opts.tooltip)
 
     local track = new("Frame", {
-        Size = UDim2.new(1, -4, 0, 4),
-        Position = UDim2.new(0, 2, 0, 28),
+        Size = UDim2.new(1, -8, 0, 4),
+        Position = UDim2.new(0, 4, 0, 26),
         BackgroundColor3 = Theme.panel3,
         BorderSizePixel = 0,
         ZIndex = 2,
@@ -1404,6 +1719,7 @@ function UI:AddSlider(sec, name, flag, opts)
         ZIndex = 4,
     }, track)
     corner(knob, 5)
+    stroke(knob, Theme.bg, 2, 0.1)
 
     local function paint()
         local v = Cfg[flag]
@@ -1437,7 +1753,7 @@ function UI:AddSlider(sec, name, flag, opts)
 
     local hit = btn(row, {
         Size = UDim2.new(1, 0, 0, 22),
-        Position = UDim2.new(0, 0, 0, 18),
+        Position = UDim2.new(0, 0, 0, 16),
         Text = "",
         ZIndex = 5,
     })
@@ -1452,6 +1768,7 @@ function UI:AddSlider(sec, name, flag, opts)
             end)
         end
     end)
+    self:TrackRow(row, flag, name, sec)
 end
 
 --==============================================================================
@@ -1529,7 +1846,7 @@ function UI:AddDropdown(sec, name, flag, opts)
         Text = "",
         ZIndex = 2,
     })
-    corner(box, 5)
+    corner(box, 6)
     stroke(box, Theme.border, 1)
     local boxText = label(box, {
         Text = "",
@@ -1541,8 +1858,9 @@ function UI:AddDropdown(sec, name, flag, opts)
     })
     label(box, {
         Text = "v",
-        TextSize = 10,
-        TextColor3 = Theme.sub,
+        Font = Enum.Font.Code,
+        TextSize = 9,
+        TextColor3 = Theme.muted,
         Position = UDim2.new(1, -16, 0, 0),
         Size = UDim2.fromOffset(12, 22),
         TextXAlignment = Enum.TextXAlignment.Center,
@@ -1597,25 +1915,25 @@ function UI:AddDropdown(sec, name, flag, opts)
                 local optBtn = btn(list, {
                     Size = UDim2.new(1, 0, 0, 24),
                     LayoutOrder = i,
-                    BackgroundColor3 = sel and Theme.accent or Theme.panel3,
-                    BackgroundTransparency = sel and 0.7 or 1,
+                    BackgroundColor3 = Theme.panel3,
+                    BackgroundTransparency = sel and 0 or 1,
                     Text = o,
                     TextSize = 11,
                     TextColor3 = sel and Theme.text or Theme.sub,
                     TextXAlignment = Enum.TextXAlignment.Left,
                     ZIndex = 103,
                 })
-                corner(optBtn, 4)
+                corner(optBtn, 5)
                 new("UIPadding", { PaddingLeft = UDim.new(0, 8) }, optBtn)
 
                 local function paintOpt()
                     local s = isSel()
-                    optBtn.BackgroundColor3 = s and Theme.accent or Theme.panel3
-                    optBtn.BackgroundTransparency = s and 0.7 or 1
+                    optBtn.BackgroundColor3 = Theme.panel3
+                    optBtn.BackgroundTransparency = s and 0 or 1
                     optBtn.TextColor3 = s and Theme.text or Theme.sub
                 end
                 optBtn.MouseEnter:Connect(function()
-                    if not isSel() then optBtn.BackgroundTransparency = 0.9 end
+                    if not isSel() then optBtn.BackgroundTransparency = 0.55 end
                 end)
                 optBtn.MouseLeave:Connect(function()
                     if not isSel() then optBtn.BackgroundTransparency = 1 end
@@ -1637,6 +1955,7 @@ function UI:AddDropdown(sec, name, flag, opts)
             end
         end)
     end)
+    self:TrackRow(row, flag, name, sec)
 end
 
 function UI:AddColor(sec, name, flag, opts)
@@ -1651,8 +1970,9 @@ function UI:AddColor(sec, name, flag, opts)
     label(row, {
         Text = name,
         TextSize = 13,
-        Position = UDim2.new(0, 2, 0, 0),
-        Size = UDim2.new(1, -52, 1, 0),
+        TextColor3 = Theme.text,
+        Position = UDim2.new(0, 4, 0, 0),
+        Size = UDim2.new(1, -54, 1, 0),
     })
     self:AttachTooltip(row, opts.tooltip)
 
@@ -1662,7 +1982,7 @@ function UI:AddColor(sec, name, flag, opts)
         Text = "",
         ZIndex = 2,
     })
-    corner(sw, 4)
+    corner(sw, 5)
     stroke(sw, Theme.border, 1)
 
     local function paint()
@@ -1797,7 +2117,7 @@ function UI:AddColor(sec, name, flag, opts)
                 LayoutOrder = 5,
                 BackgroundColor3 = Theme.panel3,
                 BorderSizePixel = 0,
-                Font = Enum.Font.Gotham,
+                Font = Enum.Font.Code,
                 TextSize = 11,
                 TextColor3 = Theme.text,
                 PlaceholderText = "RRGGBB",
@@ -1806,7 +2126,7 @@ function UI:AddColor(sec, name, flag, opts)
                 Text = "",
                 ZIndex = 104,
             }, inner)
-            corner(hexBox, 4)
+            corner(hexBox, 5)
             self.HexSync = function()
                 local c = Cfg[flag]
                 if type(c) == "table" then hexBox.Text = hexStr(c) end
@@ -1829,6 +2149,7 @@ function UI:AddColor(sec, name, flag, opts)
             end)
         end)
     end)
+    self:TrackRow(row, flag, name, sec)
 end
 
 function UI:MakeKeyChip(row, flag, xOffset, wide)
@@ -1843,6 +2164,7 @@ function UI:MakeKeyChip(row, flag, xOffset, wide)
     corner(chip, 5)
     local txt = label(chip, {
         Text = "",
+        Font = Enum.Font.Code,
         TextSize = 10,
         TextColor3 = Theme.sub,
         Size = UDim2.new(1, 0, 1, 0),
@@ -1854,9 +2176,10 @@ function UI:MakeKeyChip(row, flag, xOffset, wide)
         local kb = Keys[flag]
         if not kb then return end
         if self.Binding == flag then
+            -- keycap "acesa" enquanto espera a tecla (estilo LEFTSHIFT/TAB)
             txt.Text = "..."
             chip.BackgroundColor3 = Theme.accent
-            txt.TextColor3 = Theme.text
+            txt.TextColor3 = Theme.bg
             return
         end
         local act = (kb.key ~= "None") and (kb.down or kb.toggled)
@@ -1866,7 +2189,7 @@ function UI:MakeKeyChip(row, flag, xOffset, wide)
             txt.Text = kb.key
         end
         chip.BackgroundColor3 = act and Theme.accent or Theme.panel3
-        txt.TextColor3 = act and Theme.text or Theme.sub
+        txt.TextColor3 = act and Theme.bg or Theme.sub
     end
     paint()
     self.KeyPainters = self.KeyPainters or {}
@@ -1904,11 +2227,13 @@ function UI:AddKeybind(sec, name, flag, opts)
     label(row, {
         Text = name,
         TextSize = 13,
-        Position = UDim2.new(0, 2, 0, 0),
+        TextColor3 = Theme.text,
+        Position = UDim2.new(0, 4, 0, 0),
         Size = UDim2.new(1, -98, 1, 0),
     })
     self:AttachTooltip(row, opts.tooltip)
     self:MakeKeyChip(row, flag, -92, true)
+    self:TrackRow(row, flag, name, sec)
 end
 
 function UI:AddTextbox(sec, name, flag, opts)
@@ -1923,8 +2248,9 @@ function UI:AddTextbox(sec, name, flag, opts)
     label(row, {
         Text = name,
         TextSize = 13,
-        Position = UDim2.new(0, 2, 0, 0),
-        Size = UDim2.new(1, -134, 1, 0),
+        TextColor3 = Theme.text,
+        Position = UDim2.new(0, 4, 0, 0),
+        Size = UDim2.new(1, -138, 1, 0),
     })
     self:AttachTooltip(row, opts.tooltip)
     local box = new("TextBox", {
@@ -1932,7 +2258,7 @@ function UI:AddTextbox(sec, name, flag, opts)
         Position = UDim2.new(1, -128, 0.5, -11),
         BackgroundColor3 = Theme.panel2,
         BorderSizePixel = 0,
-        Font = Enum.Font.Gotham,
+        Font = Enum.Font.Code,
         TextSize = 11,
         TextColor3 = Theme.text,
         PlaceholderText = opts.placeholder or "",
@@ -1941,7 +2267,7 @@ function UI:AddTextbox(sec, name, flag, opts)
         Text = tostring(Cfg[flag] or ""),
         ZIndex = 2,
     }, row)
-    corner(box, 5)
+    corner(box, 6)
     stroke(box, Theme.border, 1)
     self:RegisterRefresh(flag, function()
         box.Text = tostring(Cfg[flag] or "")
@@ -1950,27 +2276,61 @@ function UI:AddTextbox(sec, name, flag, opts)
         Cfg[flag] = box.Text
         self:OnConfigChanged(flag)
     end)
+    self:TrackRow(row, flag, name, sec)
 end
 
 function UI:AddButton(sec, name, callback, opts)
     opts = opts or {}
+    local isAccent = opts.accent == true
+    local isDanger = opts.danger == true
+    local function baseColor()
+        if isAccent then return Theme.accent end
+        if isDanger then return Color3.fromRGB(34, 17, 21) end
+        return Theme.panel2
+    end
     local b = btn(sec.Body, {
         Size = UDim2.new(1, 0, 0, 28),
         LayoutOrder = sec:nextOrder(),
-        BackgroundColor3 = opts.danger and Theme.danger or (opts.accent and Theme.accent or Theme.panel3),
+        BackgroundColor3 = baseColor(),
         Text = name,
         Font = Enum.Font.GothamMedium,
         TextSize = 12,
-        TextColor3 = Theme.text,
+        TextColor3 = isAccent and Theme.bg or (isDanger and Color3.fromRGB(248, 113, 113) or Theme.text),
         ZIndex = 2,
     })
-    corner(b, 6)
-    b.MouseEnter:Connect(function() b.BackgroundTransparency = 0.15 end)
-    b.MouseLeave:Connect(function() b.BackgroundTransparency = 0 end)
+    corner(b, 7)
+    if not isAccent then
+        stroke(b, isDanger and Color3.fromRGB(70, 30, 34) or Theme.border, 1)
+    end
+    b.MouseEnter:Connect(function()
+        if isAccent then
+            b.BackgroundColor3 = shade(Theme.accent, 0.86)
+        elseif isDanger then
+            b.BackgroundColor3 = Color3.fromRGB(54, 25, 30)
+        else
+            b.BackgroundColor3 = Theme.panel3
+        end
+    end)
+    b.MouseLeave:Connect(function()
+        if isAccent then
+            b.BackgroundColor3 = Theme.accent
+        elseif isDanger then
+            b.BackgroundColor3 = Color3.fromRGB(34, 17, 21)
+        else
+            b.BackgroundColor3 = Theme.panel2
+        end
+    end)
+    if isAccent then
+        self:RegisterRefresh("accent", function()
+            b.BackgroundColor3 = Theme.accent
+            b.TextColor3 = Theme.bg
+        end)
+    end
     b.MouseButton1Click:Connect(function()
         local ok, err = pcall(callback)
         if not ok then log("button error: " .. tostring(err)) end
     end)
+    self:TrackRow(b, nil, name, sec)
     return b
 end
 
@@ -1979,13 +2339,14 @@ function UI:AddLabel(sec, text, opts)
     local l = label(sec.Body, {
         Text = text,
         TextSize = opts.size or 11,
-        TextColor3 = opts.color or Theme.sub,
+        TextColor3 = opts.color or Theme.muted,
         Size = UDim2.new(1, 0, 0, opts.height or 18),
         LayoutOrder = sec:nextOrder(),
         TextWrapped = opts.wrap == true,
         AutomaticSize = opts.wrap and Enum.AutomaticSize.Y or Enum.AutomaticSize.None,
         TextYAlignment = Enum.TextYAlignment.Top,
     })
+    self:TrackRow(l, nil, text, sec)
     return l
 end
 
@@ -2069,6 +2430,7 @@ function UI:RefreshKeys()
     for _, list in pairs(self.KeyPainters) do
         for _, fn in ipairs(list) do pcall(fn) end
     end
+    if self.FilterMode == "Keybound" and self.ApplyFilters then pcall(self.ApplyFilters, self) end
 end
 
 function UI:FinishBind(keyName)
@@ -2135,11 +2497,11 @@ function UI:BuildHud()
         Visible = Cfg.watermark == true,
     }, self.HudLayer)
     corner(self.Watermark, 6)
-    stroke(self.Watermark, Theme.border, 1)
+    stroke(self.Watermark, Theme.borderSoft, 1)
     new("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10) }, self.Watermark)
     self.WatermarkText = label(self.Watermark, {
         Text = "VESPER v" .. State.version,
-        Font = Enum.Font.GothamMedium,
+        Font = Enum.Font.Code,
         TextSize = 11,
         TextColor3 = Theme.text,
         Size = UDim2.new(0, 0, 1, 0),
@@ -2210,9 +2572,9 @@ function UI:RefreshKeyList()
             })
             label(row, {
                 Text = kb.key,
-                Font = Enum.Font.GothamBold,
+                Font = Enum.Font.Code,
                 TextSize = 10,
-                TextColor3 = active and Theme.accent or Theme.sub,
+                TextColor3 = active and Theme.text or Theme.muted,
                 Position = UDim2.new(1, -54, 0, 0),
                 Size = UDim2.fromOffset(46, 22),
                 TextXAlignment = Enum.TextXAlignment.Right,
@@ -4571,7 +4933,7 @@ local function loadConfig(name)
     if Keys.__menu and type(Keys.__menu.key) == "string" then
         Cfg.menu_key = Keys.__menu.key
     end
-    UI:RefreshAll()
+    UI:ApplyAccent()
     UI:RefreshFlag("menu_key")
     if ApplyWorld then pcall(ApplyWorld) end
     if ApplyFov then pcall(ApplyFov) end
@@ -4644,7 +5006,7 @@ UI.Actions.ResetConfig = function()
     applyLoadedKeys(nil)
     Cfg.config_name = "default"
     Cfg.menu_key = Keys.__menu and Keys.__menu.key or "RightShift"
-    UI:RefreshAll()
+    UI:ApplyAccent()
     UI:RefreshFlag("menu_key")
     if ApplyWorld then pcall(ApplyWorld) end
     if ApplyFov then pcall(ApplyFov) end
