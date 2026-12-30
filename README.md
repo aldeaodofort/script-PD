@@ -4,7 +4,7 @@ Cheat single-file em Luau para **Project Delta** (Roblox, place `7336302630`). G
 
 ```
 vesper/
-├── vesper.lua   # cheat completo (GUI + runtime)  5253 linhas / ~197 KB
+├── vesper.lua   # cheat completo (GUI + runtime)  5254 linhas / ~197 KB
 ├── loader.lua   # loader loadstring (baixa o vesper.lua do repo)
 └── README.md
 ```
@@ -37,7 +37,7 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/aldeaodofort/script-P
 ## Interface
 
 - Janela 860×540 arrastável (pela top bar ou pela área do logo), escala em Settings → Interface → UI Scale.
-- **Sidebar (176 px)**: logo `V` + `VESPER / PROJECT DELTA`, 9 tabs com badge monograma (Aimbot `A`, Silent `S`, Weapon `W`, Movement `M`, Visuals `V`, Camera `C`, World `O`, Loot & Misc `L`, Settings `G`) — tab ativa em pill `#202028` com badge branco e texto branco; card de usuário no rodapé (avatar `V`, `vesper v1.0.1`, `@<executor>`).
+- **Sidebar (176 px)**: logo `V` + `VESPER / PROJECT DELTA`, 9 tabs com badge monograma (Aimbot `A`, Silent `S`, Weapon `W`, Movement `M`, Visuals `V`, Camera `C`, World `O`, Loot & Misc `L`, Settings `G`) — tab ativa em pill `#202028` com badge branco e texto branco; card de usuário no rodapé (avatar `V`, `vesper v1.0.2`, `@<executor>`).
 - **Top bar (52 px)**:
   - Campo de busca (`Search settings...`, prefixo `/`) — filtra os widgets por nome em todas as tabs, ao vivo.
   - Pill de filtro `All ▾` — `All` / `Enabled` (só toggles ligados) / `Keybound` (só flags com tecla atribuída). Seções sem nenhuma linha visível somem.
@@ -48,7 +48,7 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/aldeaodofort/script-P
 - **Seções**: cards `#101014` com borda `#16161c`, cantos 10, header em CAPS 10 px cinza (`OUTPUT`-style), corpo com linhas de 30/40 px.
 - **Widgets**: switches 32×18 (trilho branco/accent + knob escuro quando on, trilho `#202028` + knob cinza quando off); sliders com valor em `Enum.Font.Code`; dropdowns e popups `#15151a` com borda `#1e1e25`; keychips em `Enum.Font.Code` que ficam brancos com texto preto quando ativos ou em binding (`...`); botões accent brancos com texto preto, danger escuro com texto vermelho claro; texto normal `#f0f0f4`, secundário `#9a9aa5`, muted `#60606c`.
 - **Accent**: default branco `{0.93, 0.93, 0.96}` (Settings → Interface → Accent Color); `ApplyAccent()` propaga para switches, sliders, badges, keychips, dot da tab, watermark e círculos de FOV. Cores default de FOV/highlight/tracer acompanham o branco; `col_silent_fov` fica azul `{0.38, 0.65, 0.98}` de propósito.
-- HUD: watermark em `Enum.Font.Code` (`VESPER v1.0.1  |  60 fps  |  30 ms`), keybind list e círculos de FOV/Silent FOV.
+- HUD: watermark em `Enum.Font.Code` (`VESPER v1.0.2  |  60 fps  |  30 ms`), keybind list e círculos de FOV/Silent FOV.
 
 ## Tabs e features
 
@@ -106,14 +106,15 @@ Cada toggle com keybind aceita: clique no chip → tecle a tecla → `Hold` / `T
 ## Verificado vs. não verificado
 
 **Verificado:**
-- `vesper.lua` (v1.0.1, 5253 linhas) e `loader.lua` compilam com `luau-compile --binary` (exit 0, 0 erros) — Luau standalone.
+- `vesper.lua` (v1.0.2, 5254 linhas) e `loader.lua` compilam com `luau-compile --binary` (exit 0, 0 erros) — Luau standalone.
+- v1.0.2: corrige o crash do `UI:Init` no Orion — `TextBox` não tem evento `TextChanged` (log do Roblox 30/12 22:20: `TextChanged is not a valid member of TextBox "...TopBar.Search.SearchInput"`); a busca agora usa `GetPropertyChangedSignal("Text")`. Causa confirmada no log do jogo e reproduzida/corrigida num harness Luau local que roda `initVesper()` até o fim (`[VESPER] pronto (executor: ...)`, `RESULT: true`).
 - Flags da UI ↔ runtime ↔ `defaultConfig`: 173 flags de UI batem com 173 chaves do `defaultConfig` (fora `__menu`, que vive em `Keys`); todos os `Cfg.*` lidos no runtime existem no defaultConfig; `luau-analyze` sem nenhum `TypeError`/`UnknownSymbol` (só `Unknown global` de API de executor/Roblox, esperado sem definições).
 - Restyle: todos os widgets de UI registram linha para o filtro (`AddToggle`, `AddSlider`, `AddDropdown`, `AddColor`, `AddKeybind`, `AddTextbox`, `AddButton`, `AddLabel`); `Theme` sem referência antiga pendente; `TopLine`/gradiente violeta removidos; `Col fov/highlight/tracer` e `accent` default brancos.
 - Semântica de hooks espelhada linha a linha do rathack (CreateBullet, updateClient, namecall GetAttribute/InvokeServer/GetPivot/FireServer/SetAttribute, __newindex, resolver, movimento, auto-loot, AddHit, tracer, mine trigger) e do código-fonte decompilado do cliente (pd_src_fps, pd_src_charcontroller, pd_InteractionFunctions, FLE).
 - Correções aplicadas após leitura do fonte: `Reload` não recebe 9e9 (2º arg é enum 1/2/3/30 — o hack do rathack estava comentado); `LegFracture` retorna `0` (número), não `false`; `sprintwhileshoot` só filtra o traceback de `Modules.FPS`; `MovementModifier` etc.
 
 **Não verificado ao vivo (falta rodar no Orion com o jogo):**
-- Aparência final do restyle (espaçamento dos botões da top bar, pill da tab, chips, popup do filtro) — só confirmável vendo no Orion; precisa reinjetar o script para carregar a v1.0.1.
+- Aparência final do restyle (espaçamento dos botões da top bar, pill da tab, chips, popup do filtro) — só confirmável vendo no Orion; precisa reinjetar o script para carregar a v1.0.2.
 - Busca/filtro: `UI:ApplyFilters` funciona sobre `Visible` de `Frame` e `ScrollingFrame`; conferir se o layout com `UIListLayout` reflui como esperado e se `AutomaticSize` da strip não corta títulos longos.
 - Achar `Modules.FPS`/`Bullet` via `getgc` no Orion 0.751 (nome do módulo e tabela — se o `getgc` não achar, o retry roda a cada 5 s e o log avisa).
 - `Instant Reload` depender só do `AdjustSpeed(9e9)` nas tracks (server-side segue normal; o efeito exato depende do servidor do PD).

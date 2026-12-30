@@ -1,7 +1,7 @@
 --[[
 ================================================================================
   VESPER  --  Project Delta  (Roblox / Luau)
-  Version 1.0.1  |  single-file build: GUI + runtime
+  Version 1.0.2  |  single-file build: GUI + runtime
   -----------------------------------------------------------------------------
   Load    : loadstring(game:HttpGet("https://raw.githubusercontent.com/aldeaodofort/script-PD/refs/heads/main/loader.lua"))()
   Unload  : Settings -> Unload   |   getgenv().VESPER:Unload()
@@ -101,7 +101,7 @@ end
 local State = {
     alive = true,
     started = os.clock(),
-    version = "1.0.1",
+    version = "1.0.2",
     char = nil,
     root = nil,
     hum = nil,
@@ -1148,8 +1148,9 @@ function UI:Init()
         TextXAlignment = Enum.TextXAlignment.Left,
         ZIndex = 2,
     }, searchBox)
-    self.SearchInput.TextChanged:Connect(function(txt)
-        self:SetSearch(txt)
+    -- TextBox nao tem evento TextChanged; o sinal certo e o de mudanca da propriedade Text
+    self.SearchInput:GetPropertyChangedSignal("Text"):Connect(function()
+        self:SetSearch(self.SearchInput.Text)
     end)
 
     local filterBtn = btn(header, {
