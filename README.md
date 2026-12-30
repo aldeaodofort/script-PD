@@ -1,11 +1,12 @@
-# VESPER — Project Delta
+# VESPER — Project Delta + Universal
 
-Cheat single-file em Luau para **Project Delta** (Roblox, place `7336302630`). GUI própria em `ScreenGui` (sem ImGui) com visual estilo Restools/Dear ImGui custom (janela `#111215` cantos 16, sidebar com busca e ícones desenhados, cards com rows separadas por rule de 1 px, RoundSwitch, slider com trilho arredondado e grip, selector segmentado, accent em gradiente), **modo Dark/Light**, 5 presets de accent + custom, configs em JSON, loader via `loadstring`/GitHub.
+Cheat single-file em Luau para **Project Delta** (Roblox, place `7336302630`) e build **universal** para qualquer jogo Roblox. GUI própria em `ScreenGui` (sem ImGui) com visual estilo Restools/Dear ImGui custom (janela `#111215` cantos 16, sidebar com busca e ícones desenhados, cards com rows separadas por rule de 1 px, RoundSwitch, slider com trilho arredondado e grip, selector segmentado, accent em gradiente), **modo Dark/Light**, 5 presets de accent + custom, configs em JSON, loader via `loadstring`/GitHub com **seletor de build**.
 
 ```
 vesper/
-├── vesper.lua   # cheat completo (GUI + runtime)  5578 linhas / ~208 KB
-├── loader.lua   # loader loadstring (baixa o vesper.lua do repo)
+├── vesper.lua            # build Project Delta (GUI + runtime)  5578 linhas / 213028 bytes
+├── vesper_universal.lua  # build universal (qualquer jogo)     5587 linhas / 213720 bytes
+├── loader.lua            # seletor de build + loadstring (baixa a build escolhida)
 └── README.md
 ```
 
@@ -17,31 +18,38 @@ O repo já é `aldeaodofort/script-PD` (branch `main`). O `loader.lua` aponta pa
 https://raw.githubusercontent.com/aldeaodofort/script-PD/main
 ```
 
-Suba `vesper.lua`, `loader.lua` e `README.md` na branch `main` do repo público. O `raw.githubusercontent.com` só serve repo **público**.
+Suba `vesper.lua`, `vesper_universal.lua`, `loader.lua` e `README.md` na branch `main` do repo público. O `raw.githubusercontent.com` só serve repo **público**.
 
 ## Uso no Orion
 
 ```lua
--- com loader (recomendado: atualiza sozinho quando você der push no repo)
+-- com loader: abre o seletor (Project Delta / Universal)
 loadstring(game:HttpGet("https://raw.githubusercontent.com/aldeaodofort/script-PD/refs/heads/main/loader.lua"))()
 
--- ou direto no script
+-- pular o seletor e ir direto numa build
+getgenv().VESPER_VERSION = "universal"   -- ou "delta"
+loadstring(game:HttpGet("https://raw.githubusercontent.com/aldeaodofort/script-PD/refs/heads/main/loader.lua"))()
+
+-- direto no script (sem loader)
 loadstring(game:HttpGet("https://raw.githubusercontent.com/aldeaodofort/script-PD/refs/heads/main/vesper.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/aldeaodofort/script-PD/refs/heads/main/vesper_universal.lua"))()
 ```
 
-- Injete **com o jogo já carregado** (o script espera `game.Loaded`; o guard de `CreatorId` barra lugar errado).
+- **Seletor do loader**: painel `VesperLoader` (ScreenGui, `DisplayOrder 999999`, 372×226, tema escuro `#111215`) com dois botões — **Project Delta** (`vesper.lua`) e **Universal (any game)** (`vesper_universal.lua`). O recomendado ganha stroke accent + badge `RECOMMENDED`: Project Delta quando `game.CreatorId == 3765739`, Universal em qualquer outro jogo. Clicar em Project Delta fora do PD só emite `warn` e mantém o seletor aberto (não baixa nada). `getgenv().VESPER_VERSION = "delta" | "universal"` pula o seletor (one-shot: o loader limpa o valor depois de usar); valor inválido avisa e abre o seletor. Sem `PlayerGui`/seletor, cai na build da cena atual (delta no PD, universal fora).
+- **Build universal** (`vesper_universal.lua`): mesma GUI/runtime, **sem a trava de CreatorId** — roda em qualquer jogo. O que depende dos módulos do Project Delta (Bullet/FPS, FLE, remotes de loot/minas) detecta a ausência e fica inerte: `installHooks` emite um `warn` único (`modulos Bullet/FPS nao encontrados ... recursos exclusivos do Project Delta ficam inertes`) e para de tentar depois de 12 tentativas (~1 min, em vez de `getgc(true)` a cada 5 s para sempre). ESP de players, aimbot de câmera, FOV circles, HUD, tema, configs e World (fog/luz/terreno) funcionam em qualquer jogo. `genv.VESPER.build == "universal"`, watermark/status mostram `universal`, logo da sidebar diz `universal build`.
+- Injete **com o jogo já carregado** (o script espera `game.Loaded`; a build delta tem guard de `CreatorId` e barra lugar errado).
 - O menu abre visível. **RightShift** (configurável em Settings → Menu → Menu Key) mostra/esconde.
 - Reinjetar o script descarrega a instância anterior sozinho (`getgenv().VESPER:Unload()`).
-- Descarregar: botão **Unload VESPER** (Settings), o ícone **X** da top bar, ou `getgenv().VESPER:Unload()` — restaura hooks, FOV, gravidade, mundo, skins etc.
+- Descarregar: botão **Unload VESPER** (Settings → Misc) ou `getgenv().VESPER:Unload()` — restaura hooks, FOV, gravidade, mundo, skins etc.
 
 ## Interface
 
 - Janela 940×600, cantos 16, arrastável (pelo header do conteúdo ou pela área do logo), escala em Settings → Interface → UI Scale.
-- Redesign guiado pelas skills `ov-imgui-theme` (estrutura/tema ImGui), `image-to-imgui` (paleta e medidas extraídas das screenshots) e `roblox-ui` (limites de render do Roblox); fonte de referência: repo `iamtherealcat/Restools` (`framework/theme.hpp`, `theme.cpp`, `layout.hpp`, `rows.cpp`, `controls.cpp`).
+- Redesign guiado pelas skills `ov-imgui-theme` (estrutura/tema ImGui), `image-to-imgui` (paleta e medidas extraídas das screenshots) e `roblox-ui` (limites de render do Roblox); fonte de referência: repo `iamtherealcat/Restools` (`framework/theme.hpp`, `theme.cpp`, `layout.hpp`, `rows.cpp`, `controls.cpp`). A build universal e o seletor do loader (30/12) seguiram `roblox-luau` (Instances, `loadstring`/`pcall`, `GetService`) e `roblox-ui`.
 - **Paleta** (convertida de `framework/theme.hpp` do Restools): Dark = janela `#111215`, card `#141518`, track `#19181D` (rails/fields/switch off), separador `#1B1C1F`, outline `#1E1F23`, popup `#18181B`, tiles `#212025`, texto `#F8F8FA`, option `#C9C9CC`, rest `#7C7E86`, hint `#7A7C84`, entry `#8E8E94`. Light = janela `#ECEFF3`, card `#FFFFFF`, track `#EEF1F6`, separador `#E6E9EF`, outline `#D6DBE3`, texto `#14161B`, option `#343942`. Troca em Settings → Interface → **Theme** (`Dark` / `Light`); `ApplyAccent()` reaplica a paleta + accent em toda a UI via lista `UI.StaticAccent` + refreshers.
 - **Accent**: 5 presets do Restools (`framework/theme.cpp AccentOf`) — `Blue` (default, Blue Neon `#195886 → #258CB7 → #1FBBE0`, ring `#29BBDC`), `Violet` (Purple Matrix), `Red` (Red Carbon), `Slate` (Light), `Dark` (purple escuro) — cada um com gradiente `left → middle → right` via `UIGradient` (botões accent, fill do slider, placa do selector, logo, barras do color picker). `Custom` usa o **Accent Color** (o picker muda o preset para `Custom` automaticamente). O preset também atualiza `Cfg.accent` (cor do middle) para o picker refletir.
 - **Sidebar (216 px, mesmo fundo da janela)**:
-  - Logo: glifo `V` em quadrado 30×30 com gradiente accent, `VESPER` 15 px semibold, `project delta` 10 px.
+  - Logo: glifo `V` em quadrado 30×30 com gradiente accent, `VESPER` 15 px semibold, `project delta` 10 px (na build universal: `universal build`).
   - Campo **Search** (`track`, cantos 8, ícone de lupa desenhado em Frames, keycap `/`) — `/` também foca o campo; filtra os widgets por nome ao vivo.
   - 9 tabs com **ícone desenhado em Frames** (16×16: crosshair Aimbot, barras Silent, pistola Weapon, seta Movement, olho Visuals, câmera Camera, globo World, caixa Loot & Misc, sliders Settings); tab ativa em pill `#161619` com ícone/texto brancos, inativa em `rest`.
   - Separador antes do bloco de usuário: avatar `V`, `vesper v1.1.1`, `@<executor>`, chevron desenhado.
@@ -58,7 +66,7 @@ loadstring(game:HttpGet("https://raw.githubusercontent.com/aldeaodofort/script-P
   - **Keychips** `Enum.Font.Code` 10 px, `track` cantos 7; ativo/binding = placa accent com texto branco (`...` em binding).
   - **Botões**: accent em gradiente com texto branco; normais `track` + texto `option` (hover `hover`); danger `dangerBg` + texto `dangerText` + stroke `dangerLine`.
   - **Texto**: normal `text`, secundário `option`, notas `note`, valores `option`.
-- **HUD**: watermark com dot accent (`VESPER v1.1.1  |  60 fps  |  30 ms` em `Font.Code`), keybind list em rows `card` com barra accent quando ativa, círculos de FOV/Silent FOV.
+- **HUD**: watermark com dot accent (`VESPER v1.1.1  |  60 fps  |  30 ms` em `Font.Code`; na build universal: `VESPER v1.1.1  universal  |  60 fps  |  30 ms`), keybind list em rows `card` com barra accent quando ativa, círculos de FOV/Silent FOV.
 
 ## Tabs e features
 
@@ -97,11 +105,11 @@ Cada toggle com keybind aceita: clique no chip → tecle a tecla → `Hold` / `T
 - `vesper/autoload.txt` — nome do config carregado no próximo inject (ligado pelo toggle **Autoload on Inject**).
 - Valores são validados no load (cores clamp 0–1, números inválidos/NaN descartados, chaves desconhecidas ignoradas).
 - Sem `writefile` no executor: botões de config avisam "executor sem writefile/readfile" e o resto funciona normal.
-- O botão **Save** da top bar grava o mesmo arquivo que Settings → Save Config (usa `Cfg.config_name`).
+- **Save Config** (Settings → Configuration) grava `vesper/configs/<Cfg.config_name>.json` (mesma pasta para as duas builds).
 
 ## Como funciona (mecânica)
 
-- **Descoberta de módulos**: `getgc(true)` acha `Modules.FPS` (tem `updateClient`) e `Modules.FPS.Bullet` (tem `CreateBullet`). Se não achar no inject, tenta de novo a cada 5 s.
+- **Descoberta de módulos**: `getgc(true)` acha `Modules.FPS` (tem `updateClient`) e `Modules.FPS.Bullet` (tem `CreateBullet`). Se não achar no inject, tenta de novo a cada 5 s (na build universal: no máximo 12 tentativas, ~1 min, com um único `warn` — o resto do script segue rodando com as features de PD inertes).
 - **Hooks**: `__namecall`/`__newindex` no metatable de `game` (via `getrawmetatable` + `setreadonly`), `Bullet.CreateBullet`, `FPS.updateClient`, e patch de `FunctionLibraryExtension.IsCharacterUnderWater` / `GetEstimatedCameraPosition`.
 - **Namecall**: `GetAttribute` (AccuracyDeviation, ProjectileDrop, Drag, MovementModifier/GearWeight, NeedsCycle, LegFracture→0), `InvokeServer` (Loot → auto loot/registro de container; FireProjectile → instant hit via `ProjectileInflict:FireServer(part, CFrame.new(0,0.2,-0.2), info, 9e9)`), `GetPivot` (ViewModel → third person/offset), `SetAttribute` (Sprinting=false vindo de `Modules.FPS` bloqueado no sprint-while-shoot), `FireServer` (Drowning → yield; ProjectileInflict → anti-ban do report do CharacterController, hit override p/ FaceHitBox, hit log, hit tracer).
 - **CreateBullet**: origem = posição da câmera (± offset do resolver); silent aim redireciona o `aimPart` (`Args[4].CFrame = CFrame.new(Origin, dest)`), com hit chance, wall check, pré-diparação (lead + drop pela `MuzzleVelocity`/`ProjectileDrop` do ammo em `Args[6]`), Target Server Pos opcional; multibullet repete a chamada.
@@ -117,7 +125,9 @@ Cada toggle com keybind aceita: clique no chip → tecle a tecla → `Hold` / `T
 ## Verificado vs. não verificado
 
 **Verificado:**
-- `vesper.lua` (v1.1.1, 5578 linhas / 213028 bytes) e `loader.lua` compilam com `luau-compile --binary` (exit 0, 0 erros) — Luau standalone; `luau-analyze` sem nenhum `TypeError`/`SyntaxError`/`UnknownSymbol`/`UnknownProperty` (só `Unknown global` de API de executor/Roblox, esperado sem definições).
+- `vesper.lua` (v1.1.1, 5578 linhas / 213028 bytes), `vesper_universal.lua` (v1.1.1 universal, 5587 linhas / 213720 bytes) e `loader.lua` (252 linhas / 9131 bytes) compilam com `luau-compile --binary` (exit 0, 0 erros) — Luau standalone; `luau-analyze` sem nenhum `TypeError`/`SyntaxError`/`UnknownSymbol`/`UnknownProperty` (só `Unknown global` de API de executor/Roblox, esperado sem definições).
+- **Build universal + loader (v1.1.1, 30/12)**: `vesper_universal.lua` = cópia do `vesper.lua` com 11 mudanças (header, sem trava de CreatorId, `State.build = "universal"`, `genv.VESPER.build`, warn único de módulos ausentes, retry de hooks limitado a 12 tentativas, watermark/status/notify/log/logo `universal build`). Harness (`test_universal.ps1`): com `CreatorId = 0` (jogo qualquer) e com `CreatorId = 3765739` (PD) → `RESULT: true`, `[VESPER] pronto (universal, executor: orion-harness)`, `GENV.VESPER.build == "universal"`, `version == "1.1.1"`; o `vesper.lua` delta com `CreatorId = 0` continua barrado (`lugar errado (CreatorId 0)`, `GENV set: false`). Loader (`test_loader.ps1`): A) `VESPER_VERSION = "universal"` → baixa `vesper_universal.lua?ts=...` e carrega (`build: universal`); B) seletor no PD cria `Btn_delta`/`Btn_universal`, clique em Universal carrega; C) `VESPER_VERSION = "delta"` fora do PD → `warn` e 0 downloads; D) seletor fora do PD: clique em Delta não baixa, clique em Universal carrega; E) `VESPER_VERSION = "xyz"` avisa e abre o seletor.
+- `loader.lua`: `BUILDS = { delta = { file = "vesper.lua", needsDelta = true }, universal = { file = "vesper_universal.lua", needsDelta = false } }`; `isDeltaGame()` = `game.CreatorId == 3765739`; `loadBuild(build)` baixa `BASE_URL .. "/" .. file .. "?ts=" .. os.time()`, valida `#src >= 1000`, `loadstring` + `pcall`, e loga `build` lido de `getgenv().VESPER`; `buildSelector()` monta o painel com `Instance.new` (ScreenGui → Frame 372×226 → UICorner/UIStroke → TextLabels → TextButtons com hover e `MouseButton1Click`).
 - v1.1.1 (fix de layout + header limpo, a partir do print do operador no Orion): RoundSwitch agora usa `AnchorPoint = Vector2.new(1, 0.5)` + `Position = UDim2.new(1, -10, 0.5, 0)` (antes `(1, -9, 0.5, -17)` sem âncora jogava o botão 25 px pra fora da row/card e cortava na borda da janela); `btn()` tem default `BackgroundTransparency = 1`, então dropdown, swatch, keychip e botões ganharam `BackgroundTransparency = 0` (Save, campo do dropdown e chips estavam sem fundo); `SetFilter` não escreve mais em `FilterLabel` (sobra da UI antiga que sobrescrevia o texto dos segmentos — o print mostrava `Enabled | Keybound | All`); dropdown/textbox com 10 px de margem direita; header reduzido para 64 px só com título/subtítulo + selector segmentado; janela 940×600; `Re-apply World Settings` e `Unload VESPER` na seção **Misc** da tab Settings. `test_theme3.ps1` no harness: ordem `All,Enabled,Keybound`, labels íntegros após 6 `SetFilter`, `FinishBind` do menu sem `MenuChipText`, `UI.Actions.*` presentes, tema Light↔Dark + filtro — `EXTRA3 OK`, `RESULT: true` (9 tabs, 187 rows, 34 seções, 764 painters).
 - v1.1.0 (redesign estilo Restools + Dark/Light): `UI:Init` → `BuildAll` → `BuildHud` → `InitInput` → `ApplyAccent` rodam até o fim no harness Luau local (`[VESPER] pronto (executor: orion-harness)`, `RESULT: true`). Testes no harness: `theme_mode Dark→Light→Dark`, `accent_preset Blue→Red→Custom` (picker), `SetFilter` All/Enabled/Keybound, `SetSearch`, `ui_scale`, `watermark`, `keybind_list`, `OnConfigChanged("aimbot")`, `SelectTab` em todas as tabs, `Notify`, `RefreshKeyList` — todos sem erro (`EXTRA OK`, `EXTRA2 OK`).
 - Flags da UI ↔ runtime ↔ `defaultConfig`: 175 flags de widget batem com 175 chaves do `defaultConfig` (fora `menu_key`, cujo widget é o keybind `__menu` que vive em `Keys`); tokens `Theme.*` usados fora do bloco UI: `accent`, `danger`, `success`, `text`, `warn` (todos na paleta). Sem restos da UI antiga (`TAB_BADGE`, `Badge`, `TabPill`, `StripRow`, `FilterLabel`, `MenuChip`, `iconRow`).
@@ -126,6 +136,8 @@ Cada toggle com keybind aceita: clique no chip → tecle a tecla → `Hold` / `T
 - Correções aplicadas após leitura do fonte: `Reload` não recebe 9e9 (2º arg é enum 1/2/3/30 — o hack do rathack estava comentado); `LegFracture` retorna `0` (número), não `false`; `sprintwhileshoot` só filtra o traceback de `Modules.FPS`; `MovementModifier` etc.
 
 **Não verificado ao vivo (falta rodar no Orion com o jogo):**
+- **Seletor do loader no Orion**: o painel `VesperLoader` (posição central, 372×226, botões 64 px, hover, badge `RECOMMENDED`) e o clique — o harness só validou os handlers (criou os 2 botões e disparou `MouseButton1Click` em cada cenário); render/clique real só no Orion. O loader precisa ser pushado junto com `vesper_universal.lua` — o repo ainda não tem o arquivo universal (o loader vai dar `resposta invalida do GitHub ... 0 bytes`/404 até o push).
+- **Build universal num jogo não-Project Delta real**: no harness (CreatorId = 0) o init completo rodou (`RESULT: true`), mas nenhum jogo real foi testado. Esperado: UI abre, ESP de players/aimbot de câmera/FOV/HUD/tema/configs/World funcionam; silent aim, resolver, loot, minas, FLE, skin e demais features de PD ficam inertes com um único `warn`. Features de World que dependem de `NoCollision`/`SpawnerZones` (nomes do PD) simplesmente não acham nada fora do PD.
 - Aparência final do redesign (ícones desenhados em Frames das 9 tabs, anel do RoundSwitch, gradiente do fill do slider/botões accent, chevrons rotacionados, contraste do modo Light) — só confirmável vendo no Orion; precisa reinjetar o script para carregar a v1.1.1.
 - Posicionamento de `UIGradient`/`Rotation` nos ícones e chevrons: geometria validada só por cálculo (harness não renderiza); ajustar offset/ângulo se algum traço ficar deslocado no Orion.
 - Busca/filtro: `UI:ApplyFilters` funciona sobre `Visible` de `Frame` e `ScrollingFrame`; conferir se o layout com `UIListLayout` reflui como esperado e se o teclado `/` foca o campo (`CaptureFocus`).
