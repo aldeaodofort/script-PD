@@ -1,7 +1,7 @@
 --[[
 ================================================================================
   VESPER  --  Project Delta  (Roblox / Luau)
-  Version 1.1.3  |  single-file build: GUI + runtime
+  Version 1.1.4  |  single-file build: GUI + runtime
   -----------------------------------------------------------------------------
   Load    : loadstring(game:HttpGet("https://raw.githubusercontent.com/aldeaodofort/script-PD/refs/heads/main/loader.lua"))()
   Unload  : Settings -> Unload   |   getgenv().VESPER:Unload()
@@ -101,7 +101,7 @@ end
 local State = {
     alive = true,
     started = os.clock(),
-    version = "1.1.3",
+    version = "1.1.4",
     char = nil,
     root = nil,
     hum = nil,
@@ -450,6 +450,22 @@ local function defaultConfig()
         mine_highlight = true,
         mine_remove = false,
 
+        -- =========== PLAYER INVENTORY VIEWER ======
+        inv_viewer = true,
+
+        -- ============ LOCATION / MINIMAP ==========
+        loc_map = true,
+        loc_range = 200,
+        loc_players = true,
+        loc_vendors = true,
+        loc_exits = true,
+
+        -- ================= QUESTS =================
+        quest_autoactivate = true,
+        quest_autohandover = true,
+        quest_autocomplete = true,
+        quest_pullvault = true,
+
         -- ================== UI ====================
         watermark = true,
         keybind_list = true,
@@ -478,6 +494,8 @@ local KEY_DEFAULTS = {
     autoshot          = { key = "C",    mode = "Toggle" },
     hoverloot         = { key = "H",    mode = "Toggle" },
     bhop              = { key = "None", mode = "Toggle" },
+    inv_viewer        = { key = "MouseButton3", mode = "Toggle" },
+    loc_map           = { key = "None", mode = "Toggle" },
 }
 
 local function defaultKeys()
@@ -504,6 +522,53 @@ end
 local function on(flag)
     if Cfg[flag] ~= true then return false end
     return kbActive(flag)
+end
+
+-- binds de mouse: qualquer MouseButtonN exposto pelo Enum (MB1..MB3+)
+local MouseBindTypes = {}
+for _, item in ipairs(Enum.UserInputType:GetEnumItems()) do
+    if item.Name:match("^MouseButton%d+$") then
+        MouseBindTypes[item.Name] = item
+    end
+end
+
+local function isMouseBind(name)
+    return name ~= nil and MouseBindTypes[name] ~= nil
+end
+
+-- nome do bind a partir do InputObject (teclado = KeyCode.Name; mouse = UserInputType.Name)
+local function bindNameFromInput(input)
+    if not input then return nil end
+    if input.UserInputType == Enum.UserInputType.Keyboard then
+        local kc = input.KeyCode
+        if kc and kc ~= Enum.KeyCode.Unknown then return kc.Name end
+        return nil
+    end
+    local n = input.UserInputType and input.UserInputType.Name or ""
+    if MouseBindTypes[n] then return n end
+    return nil
+end
+
+local function bindDisplay(name)
+    local n = tostring(name or "None")
+    local b = n:match("^MouseButton(%d+)$")
+    if b then return "MB" .. b end
+    return n
+end
+
+-- estado fisico do bind (solta Hold que ficou preso quando o jogo perde o foco)
+local function bindHeld(name)
+    local mt = MouseBindTypes[name]
+    if mt then
+        local ok, down = pcall(function() return UserInputService:IsMouseButtonPressed(mt) end)
+        return ok and down == true
+    end
+    local ok, kc = pcall(function() return Enum.KeyCode[name] end)
+    if ok and kc then
+        local ok2, down = pcall(function() return UserInputService:IsKeyDown(kc) end)
+        return ok2 and down == true
+    end
+    return false
 end
 
 local function toColor3(t)
@@ -890,7 +955,7 @@ local UI = {
     FilterMode = "All",
 }
 
-local ApplyWorld, ApplyFov
+local ApplyWorld, ApplyFov, formatMoney
 
 local function new(class, props, parent)
     local inst = Instance.new(class)
@@ -1639,6 +1704,12 @@ local TAB_ICONS = {
         { x = 2, y = 5, w = 12, h = 9, r = 1.6, st = 1.4 },
         { x = 7, y = 7.6, w = 2, h = 3, r = 0.8 },
     },
+    Quests = {
+        { x = 2, y = 1.5, w = 12, h = 13, r = 1.6, st = 1.4 },
+        { x = 4.2, y = 5, w = 5.4, h = 1.3, r = 0.65 },
+        { x = 4.2, y = 8.2, w = 7.6, h = 1.3, r = 0.65 },
+        { x = 4.2, y = 11.4, w = 4, h = 1.3, r = 0.65 },
+    },
     Settings = {
         { x = 2, y = 4, w = 12, h = 1.6, r = 0.8 },
         { x = 2, y = 7.2, w = 12, h = 1.6, r = 0.8 },
@@ -1889,7 +1960,7 @@ function UI:AddToggle(sec, name, flag, opts)
         TextSize = 12,
         TextColor3 = Theme.text,
         Position = UDim2.new(0, 12, 0, 0),
-        Size = UDim2.new(1, opts.keybind and -108 or -58, 1, 0),
+        Size = UDim2.new(1, opts.keybind and -112 or -58, 1, 0),
         ZIndex = 2,
     }), "TextColor3", "text")
     self:AttachTooltip(row, opts.tooltip)
@@ -1944,7 +2015,7 @@ function UI:AddToggle(sec, name, flag, opts)
     sw.MouseButton1Click:Connect(flip)
 
     if opts.keybind then
-        self:MakeKeyChip(row, flag, -96)
+        self:MakeKeyChip(row, flag, -106)
     end
     self:TrackRow(row, flag, name, sec)
 end
@@ -2500,8 +2571,8 @@ end
 
 
 function UI:MakeKeyChip(row, flag, xOffset, wide)
-    local chipW = wide and 88 or 40
-    local chipH = 24
+    local chipW = wide and 92 or 58
+    local chipH = 30
     local chip = btn(row, {
         Size = UDim2.fromOffset(chipW, chipH),
         Position = UDim2.new(1, xOffset, 0.5, -chipH / 2),
@@ -2510,13 +2581,25 @@ function UI:MakeKeyChip(row, flag, xOffset, wide)
         Text = "",
         ZIndex = 3,
     })
-    corner(chip, 7)
-    local txt = label(chip, {
+    corner(chip, 8)
+    -- chip em duas linhas: tecla/botao em cima, modo de ativacao (TOGGLE / HOLD) embaixo
+    local keyL = label(chip, {
         Text = "",
         Font = Enum.Font.Code,
         TextSize = 10,
         TextColor3 = Theme.option,
-        Size = UDim2.fromScale(1, 1),
+        Position = UDim2.new(0, 2, 0, 1),
+        Size = UDim2.new(1, -4, 0, 14),
+        TextXAlignment = Enum.TextXAlignment.Center,
+        ZIndex = 4,
+    })
+    local modeL = label(chip, {
+        Text = "",
+        Font = Enum.Font.GothamBold,
+        TextSize = 7,
+        TextColor3 = Theme.hint,
+        Position = UDim2.new(0, 2, 0, 15),
+        Size = UDim2.new(1, -4, 0, 11),
         TextXAlignment = Enum.TextXAlignment.Center,
         ZIndex = 4,
     })
@@ -2525,19 +2608,20 @@ function UI:MakeKeyChip(row, flag, xOffset, wide)
         local kb = Keys[flag]
         if not kb then return end
         if self.Binding == flag then
-            txt.Text = "..."
+            keyL.Text = "..."
+            modeL.Text = string.upper(kb.mode or "Toggle")
             chip.BackgroundColor3 = Theme.accent
-            txt.TextColor3 = Theme.onText
+            keyL.TextColor3 = Theme.onText
+            modeL.TextColor3 = Theme.onText
             return
         end
-        local act = (kb.key ~= "None") and (kb.down or kb.toggled)
-        if wide then
-            txt.Text = kb.key .. " " .. (kb.mode == "Hold" and "H" or "T")
-        else
-            txt.Text = kb.key
-        end
+        local hasKey = kb.key ~= "None" and kb.key ~= ""
+        local act = hasKey and (kb.down or kb.toggled)
+        keyL.Text = hasKey and bindDisplay(kb.key) or "NONE"
+        modeL.Text = string.upper(kb.mode or "Toggle")
         chip.BackgroundColor3 = act and Theme.accent or Theme.track
-        txt.TextColor3 = act and Theme.onText or Theme.option
+        keyL.TextColor3 = act and Theme.onText or (hasKey and Theme.option or Theme.hint)
+        modeL.TextColor3 = act and Theme.onText or (hasKey and Theme.accent or Theme.hint)
     end
     paint()
     self.KeyPainters = self.KeyPainters or {}
@@ -2553,14 +2637,16 @@ function UI:MakeKeyChip(row, flag, xOffset, wide)
         self:RefreshKeys()
     end)
     chip.MouseButton2Click:Connect(function()
+        if self.Binding then return end
         local kb = Keys[flag]
         if not kb then return end
         kb.mode = kb.mode == "Hold" and "Toggle" or "Hold"
         kb.down = false
+        kb.toggled = false
         self:RefreshKeys()
         self:OnConfigChanged("__key_" .. flag)
     end)
-    self:AttachTooltip(chip, "Clique: bind key | Botao direito: Hold / Toggle | Backspace: limpar (None)")
+    self:AttachTooltip(chip, "Clique: bind tecla ou botao do mouse | Botao direito: Toggle / Hold | Backspace: limpar | Esc: cancelar")
 end
 
 function UI:AddKeybind(sec, name, flag, opts)
@@ -2581,7 +2667,7 @@ function UI:AddKeybind(sec, name, flag, opts)
         ZIndex = 2,
     }), "TextColor3", "text")
     self:AttachTooltip(row, opts.tooltip)
-    self:MakeKeyChip(row, flag, -100, true)
+    self:MakeKeyChip(row, flag, -104, true)
     self:TrackRow(row, flag, name, sec)
 end
 
@@ -2784,6 +2870,8 @@ local KEY_LABELS = {
     autoshot = "Auto Shot",
     hoverloot = "Hover Loot",
     bhop = "Bhop",
+    inv_viewer = "Inventory Viewer",
+    loc_map = "Location Map",
 }
 
 function UI:RefreshKeys()
@@ -2886,7 +2974,7 @@ function UI:BuildHud()
 
     self.KeyList = new("Frame", {
         Name = "KeyList",
-        Size = UDim2.new(0, 184, 0, 0),
+        Size = UDim2.new(0, 226, 0, 0),
         AutomaticSize = Enum.AutomaticSize.Y,
         Position = UDim2.new(0, 12, 0, 48),
         BackgroundTransparency = 1,
@@ -2897,6 +2985,9 @@ function UI:BuildHud()
 
     self.FovAim = makeFovCircle(self.FovLayer)
     self.FovSilent = makeFovCircle(self.FovLayer)
+
+    self:BuildInventoryViewer()
+    self:BuildLocationHud()
 end
 
 function UI:RefreshKeyList()
@@ -2945,16 +3036,16 @@ function UI:RefreshKeyList()
                 TextSize = 11,
                 TextColor3 = active and Theme.text or Theme.hint,
                 Position = UDim2.new(0, 15, 0, 0),
-                Size = UDim2.new(1, -70, 1, 0),
+                Size = UDim2.new(1, -112, 1, 0),
                 TextTruncate = Enum.TextTruncate.AtEnd,
             })
             label(row, {
-                Text = kb.key,
+                Text = bindDisplay(kb.key) .. " " .. string.upper(kb.mode or "Toggle"),
                 Font = Enum.Font.Code,
-                TextSize = 10,
+                TextSize = 9,
                 TextColor3 = active and Theme.text or Theme.muted,
-                Position = UDim2.new(1, -58, 0, 0),
-                Size = UDim2.fromOffset(50, 24),
+                Position = UDim2.new(1, -102, 0, 0),
+                Size = UDim2.fromOffset(96, 24),
                 TextXAlignment = Enum.TextXAlignment.Right,
             })
         end
@@ -2970,61 +3061,766 @@ function UI:InitInput()
                 local kc = input.KeyCode
                 if kc == Enum.KeyCode.Backspace or kc == Enum.KeyCode.Delete then
                     self:FinishBind("None")
+                elseif kc == Enum.KeyCode.Escape then
+                    self.Binding = nil
+                    self:RefreshKeys()
                 elseif kc ~= Enum.KeyCode.Unknown then
                     self:FinishBind(kc.Name)
                 end
                 return
-            elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
-                self.Binding = nil
-                self:RefreshKeys()
+            end
+            -- mouse durante a captura: clique na GUI (o proprio chip) cancela;
+            -- clique no mundo vira bind (MouseButton1/2/3...)
+            local mname = bindNameFromInput(input)
+            if mname then
+                if not gpe then self:FinishBind(mname) end
                 return
             end
+            return
         end
 
         if UserInputService:GetFocusedTextBox() then return end
 
+        local name = bindNameFromInput(input)
+        if not name then return end
+        -- clique em cima da UI do jogo/VESPER nao dispara bind de mouse
+        if isMouseBind(name) and gpe then return end
+
         if input.UserInputType == Enum.UserInputType.Keyboard then
-            local name = input.KeyCode.Name
-            local menuKey = Keys.__menu and Keys.__menu.key or Cfg.menu_key
-            if menuKey ~= "None" and name == menuKey then
-                self:ToggleMenu()
-                return
-            end
             -- "/" foca o campo de busca da sidebar (mesmo atalho do keycap)
             if input.KeyCode == Enum.KeyCode.Slash and self.Window and self.Window.Visible and self.SearchInput then
                 pcall(function() self.SearchInput:CaptureFocus() end)
                 return
             end
-            for flag, kb in pairs(Keys) do
-                if flag ~= "__menu" and kb.key ~= "None" and kb.key == name then
-                    if kb.mode == "Hold" then
-                        kb.down = true
-                    else
-                        kb.toggled = not kb.toggled
-                    end
-                    self:RefreshKeys()
-                    self:RefreshKeyList()
-                end
-            end
         end
-    end))
-
-    conn(UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.Keyboard then
-            local name = input.KeyCode.Name
-            local changed = false
-            for flag, kb in pairs(Keys) do
-                if flag ~= "__menu" and kb.mode == "Hold" and kb.key == name and kb.down then
-                    kb.down = false
-                    changed = true
+        local menuKey = Keys.__menu and Keys.__menu.key or Cfg.menu_key
+        if menuKey ~= "None" and name == menuKey then
+            self:ToggleMenu()
+            return
+        end
+        for flag, kb in pairs(Keys) do
+            if flag ~= "__menu" and kb.key ~= "None" and kb.key == name then
+                if kb.mode == "Hold" then
+                    kb.down = true
+                else
+                    kb.toggled = not kb.toggled
                 end
-            end
-            if changed then
                 self:RefreshKeys()
                 self:RefreshKeyList()
             end
         end
     end))
+
+    conn(UserInputService.InputEnded:Connect(function(input)
+        local name = bindNameFromInput(input)
+        if not name then return end
+        local changed = false
+        for flag, kb in pairs(Keys) do
+            if flag ~= "__menu" and kb.mode == "Hold" and kb.key == name and kb.down then
+                kb.down = false
+                changed = true
+            end
+        end
+        if changed then
+            self:RefreshKeys()
+            self:RefreshKeyList()
+        end
+    end))
+end
+
+-- solta binds Hold que ficaram presos (perdeu foco / aba trocou com tecla apertada)
+function UI:PollHeldBinds()
+    local changed = false
+    for flag, kb in pairs(Keys) do
+        if flag ~= "__menu" and kb.mode == "Hold" and kb.down and not bindHeld(kb.key) then
+            kb.down = false
+            changed = true
+        end
+    end
+    if changed then
+        self:RefreshKeys()
+        self:RefreshKeyList()
+    end
+end
+
+-- drag de paineis flutuantes (mesmo padrao do header da janela principal)
+local function makePanelDraggable(panel, handle)
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            local startPos = panel.Position
+            local startInput = input.Position
+            local dragging = true
+            local ch = input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                    ch:Disconnect()
+                end
+            end)
+            local mv
+            mv = UserInputService.InputChanged:Connect(function(inp)
+                if not dragging then mv:Disconnect() return end
+                if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
+                    local delta = inp.Position - startInput
+                    panel.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+                end
+            end)
+            conn(mv)
+        end
+    end)
+end
+
+local function invTypeToken(itype, slot)
+    local t = string.lower(tostring(itype or ""))
+    local sl = string.lower(tostring(slot or ""))
+    if t:find("key") then return "success" end
+    if t:find("weapon") or t:find("melee") or sl:find("item") or sl == "melee" then return "accent" end
+    if t:find("ammo") then return "warn" end
+    if t:find("food") or t:find("medical") or t:find("med") then return "success" end
+    return "note"
+end
+
+--==============================================================================
+-- 14b. UI -- INVENTORY VIEWER (painel flutuante dos players)
+--==============================================================================
+function UI:BuildInventoryViewer()
+    local panel = new("Frame", {
+        Name = "InventoryViewer",
+        Size = UDim2.fromOffset(640, 448),
+        Position = UDim2.fromScale(0.5, 0.5),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundColor3 = Theme.panel,
+        BorderSizePixel = 0,
+        ClipsDescendants = true,
+        Visible = false,
+        Active = true,
+        ZIndex = 20,
+    }, self.HudLayer)
+    corner(panel, 14)
+    sk(panel, "BackgroundColor3", "panel")
+    skStroke(stroke(panel, Theme.outline, 1), "outline")
+    self.InvViewer = panel
+
+    local header = new("Frame", {
+        Name = "Header",
+        Size = UDim2.new(1, 0, 0, 58),
+        BackgroundColor3 = Theme.card,
+        BorderSizePixel = 0,
+        Active = true,
+        ZIndex = 21,
+    }, panel)
+    sk(header, "BackgroundColor3", "card")
+    local hline = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 1),
+        Position = UDim2.new(0, 0, 1, -1),
+        BackgroundColor3 = Theme.line,
+        BorderSizePixel = 0,
+        ZIndex = 22,
+    }, header)
+    sk(hline, "BackgroundColor3", "line")
+    local bar = new("Frame", {
+        Size = UDim2.fromOffset(3, 26),
+        Position = UDim2.fromOffset(16, 16),
+        BackgroundColor3 = Theme.accent,
+        BorderSizePixel = 0,
+        ZIndex = 22,
+    }, header)
+    corner(bar, 1.5)
+    sk(bar, "BackgroundColor3", "accent")
+    sk(label(header, {
+        Text = "INVENTORY VIEWER",
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        TextColor3 = Theme.text,
+        Position = UDim2.fromOffset(28, 12),
+        Size = UDim2.new(0, 260, 0, 17),
+        ZIndex = 22,
+    }), "TextColor3", "text")
+    sk(label(header, {
+        Text = "Live inventory of every player in the server",
+        TextSize = 10,
+        TextColor3 = Theme.hint,
+        Position = UDim2.fromOffset(28, 31),
+        Size = UDim2.new(0, 320, 0, 14),
+        ZIndex = 22,
+    }), "TextColor3", "hint")
+    self.InvHeaderInfo = sk(label(header, {
+        Text = "",
+        Font = Enum.Font.Code,
+        TextSize = 10,
+        TextColor3 = Theme.note,
+        Position = UDim2.new(1, -170, 0, 21),
+        Size = UDim2.fromOffset(156, 16),
+        TextXAlignment = Enum.TextXAlignment.Right,
+        ZIndex = 22,
+    }), "TextColor3", "note")
+    makePanelDraggable(panel, header)
+
+    -- coluna esquerda: lista de players
+    local players = new("ScrollingFrame", {
+        Name = "Players",
+        Position = UDim2.fromOffset(12, 70),
+        Size = UDim2.new(0, 178, 1, -82),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 3,
+        ScrollBarImageColor3 = Theme.line,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ScrollingDirection = Enum.ScrollingDirection.Y,
+        ZIndex = 21,
+    }, panel)
+    sk(players, "ScrollBarImageColor3", "line")
+    new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, players)
+    self.InvPlayerList = players
+
+    -- coluna direita: detalhe do player selecionado
+    local detail = new("Frame", {
+        Name = "Detail",
+        Position = UDim2.fromOffset(202, 70),
+        Size = UDim2.new(1, -214, 0, 56),
+        BackgroundColor3 = Theme.card,
+        BorderSizePixel = 0,
+        ZIndex = 21,
+    }, panel)
+    corner(detail, 10)
+    sk(detail, "BackgroundColor3", "card")
+    skStroke(stroke(detail, Theme.line, 1), "line")
+    self.InvDetailName = sk(label(detail, {
+        Text = "",
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        TextColor3 = Theme.text,
+        Position = UDim2.fromOffset(12, 7),
+        Size = UDim2.new(1, -164, 0, 18),
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 22,
+    }), "TextColor3", "text")
+    self.InvDetailStats = sk(label(detail, {
+        Text = "",
+        Font = Enum.Font.Code,
+        TextSize = 9,
+        TextColor3 = Theme.hint,
+        Position = UDim2.fromOffset(12, 28),
+        Size = UDim2.new(1, -164, 0, 15),
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 22,
+    }), "TextColor3", "hint")
+    self.InvDetailTotal = sk(label(detail, {
+        Text = "",
+        Font = Enum.Font.Code,
+        TextSize = 14,
+        TextColor3 = Theme.accent,
+        Position = UDim2.new(1, -152, 0, 16),
+        Size = UDim2.fromOffset(140, 22),
+        TextXAlignment = Enum.TextXAlignment.Right,
+        ZIndex = 22,
+    }), "TextColor3", "accent")
+
+    local items = new("ScrollingFrame", {
+        Name = "Items",
+        Position = UDim2.fromOffset(202, 134),
+        Size = UDim2.new(1, -214, 1, -146),
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        ScrollBarThickness = 3,
+        ScrollBarImageColor3 = Theme.line,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ScrollingDirection = Enum.ScrollingDirection.Y,
+        ZIndex = 21,
+    }, panel)
+    sk(items, "ScrollBarImageColor3", "line")
+    new("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }, items)
+    self.InvItems = items
+end
+
+function UI:UpdateInventoryViewer()
+    local panel = self.InvViewer
+    if not panel then return end
+    local show = on("inv_viewer")
+    if panel.Visible ~= show then
+        panel.Visible = show
+        if show then
+            self.InvListSig = nil
+            self.InvDetailSig = nil
+        end
+    end
+    if not show then return end
+
+    local data = State.invData
+    if not data or not data.order or #data.order == 0 then
+        self.InvHeaderInfo.Text = "scanning players..."
+        return
+    end
+    self.InvHeaderInfo.Text = "bind " .. bindDisplay(Keys.inv_viewer and Keys.inv_viewer.key or "None")
+    if not self.InvSelected or not data.data[self.InvSelected] then
+        self.InvSelected = LocalPlayer.Name
+        if not data.data[self.InvSelected] then self.InvSelected = data.order[1] end
+    end
+
+    local themeSig = tostring(Cfg.theme_mode) .. "|" .. tostring(Cfg.accent_preset) .. "|" .. tostring(Theme.accent)
+    local listSig = themeSig .. "|" .. tostring(self.InvSelected)
+    for _, name in ipairs(data.order) do
+        local d = data.data[name]
+        listSig = listSig .. "|" .. name .. ":" .. tostring(d.count) .. ":" .. tostring(d.total) .. ":" .. tostring(d.online)
+    end
+    if self.InvListSig ~= listSig then
+        self.InvListSig = listSig
+        for _, ch in ipairs(self.InvPlayerList:GetChildren()) do
+            if ch:IsA("GuiObject") then ch:Destroy() end
+        end
+        for i, name in ipairs(data.order) do
+            local d = data.data[name]
+            local selected = name == self.InvSelected
+            local row = btn(self.InvPlayerList, {
+                Name = "Player_" .. name,
+                Size = UDim2.new(1, 0, 0, 46),
+                LayoutOrder = i,
+                BackgroundColor3 = selected and mix(Theme.card, Theme.accent, 0.14) or Theme.card,
+                BackgroundTransparency = 0,
+                Text = "",
+                Active = true,
+                ZIndex = 22,
+            })
+            corner(row, 9)
+            stroke(row, selected and Theme.accent or Theme.line, selected and 1.4 or 1)
+            if selected then
+                local selBar = new("Frame", {
+                    Size = UDim2.fromOffset(3, 20),
+                    Position = UDim2.fromOffset(4, 13),
+                    BackgroundColor3 = Theme.accent,
+                    BorderSizePixel = 0,
+                    ZIndex = 23,
+                }, row)
+                corner(selBar, 1.5)
+            end
+            local av = new("Frame", {
+                Size = UDim2.fromOffset(24, 24),
+                Position = UDim2.fromOffset(12, 11),
+                BackgroundColor3 = selected and Theme.accent or Theme.slate,
+                BorderSizePixel = 0,
+                ZIndex = 23,
+            }, row)
+            corner(av, UDim.new(1, 0))
+            label(av, {
+                Text = string.upper(string.sub(name, 1, 1)),
+                Font = Enum.Font.GothamBold,
+                TextSize = 11,
+                TextColor3 = Theme.onText,
+                Size = UDim2.fromScale(1, 1),
+                TextXAlignment = Enum.TextXAlignment.Center,
+                ZIndex = 24,
+            })
+            label(row, {
+                Text = name .. (d.online and "" or "  (off)"),
+                Font = Enum.Font.GothamMedium,
+                TextSize = 11,
+                TextColor3 = Theme.text,
+                Position = UDim2.fromOffset(43, 7),
+                Size = UDim2.new(1, -49, 0, 14),
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 23,
+            })
+            label(row, {
+                Text = tostring(d.count) .. " itens  $" .. formatMoney(d.total),
+                Font = Enum.Font.Code,
+                TextSize = 9,
+                TextColor3 = selected and Theme.note or Theme.hint,
+                Position = UDim2.fromOffset(43, 23),
+                Size = UDim2.new(1, -49, 0, 12),
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 23,
+            })
+            local who = name
+            row.MouseButton1Click:Connect(function()
+                if self.InvSelected == who then return end
+                self.InvSelected = who
+                self.InvListSig = nil
+                self.InvDetailSig = nil
+                task.defer(function() pcall(self.UpdateInventoryViewer, self) end)
+            end)
+        end
+    end
+
+    local d = data.data[self.InvSelected]
+    if not d then return end
+    self.InvDetailName.Text = self.InvSelected .. (self.InvSelected == LocalPlayer.Name and "  (you)" or "")
+    local stats = string.format("%d itens  ·  %s  ·  %s",
+        d.count, d.online and "online" or "offline", d.kda and ("K/D " .. tostring(d.kda)) or "K/D -")
+    if d.equipped and d.equipped ~= "" then stats = stats .. "  ·  gun " .. tostring(d.equipped) end
+    self.InvDetailStats.Text = stats
+    self.InvDetailTotal.Text = "$" .. formatMoney(d.total)
+
+    local detailSig = themeSig .. "|" .. self.InvSelected .. "|" .. tostring(d.count) .. "|" .. tostring(d.total)
+    for _, it in ipairs(d.items) do
+        detailSig = detailSig .. "|" .. it.name .. ":" .. tostring(it.amount) .. ":" .. tostring(it.price) .. ":" .. tostring(it.container)
+    end
+    if self.InvDetailSig ~= detailSig then
+        self.InvDetailSig = detailSig
+        for _, ch in ipairs(self.InvItems:GetChildren()) do
+            if ch:IsA("GuiObject") then ch:Destroy() end
+        end
+        if #d.items == 0 then
+            label(self.InvItems, {
+                Text = "No replicated items for this player.",
+                TextSize = 11,
+                TextColor3 = Theme.hint,
+                Size = UDim2.new(1, 0, 0, 42),
+                LayoutOrder = 1,
+                ZIndex = 22,
+            })
+        end
+        for i, it in ipairs(d.items) do
+            if i > 90 then break end
+            local row = new("Frame", {
+                Size = UDim2.new(1, -6, 0, 42),
+                LayoutOrder = i,
+                BackgroundColor3 = Theme.card,
+                BorderSizePixel = 0,
+                ZIndex = 22,
+            }, self.InvItems)
+            corner(row, 8)
+            stroke(row, Theme.line, 1)
+            local tag = new("Frame", {
+                Size = UDim2.fromOffset(3, 22),
+                Position = UDim2.fromOffset(7, 10),
+                BackgroundColor3 = Theme[invTypeToken(it.itype, it.slot or it.container)],
+                BorderSizePixel = 0,
+                ZIndex = 23,
+            }, row)
+            corner(tag, 1.5)
+            label(row, {
+                Text = it.name .. ((it.amount and it.amount > 1) and ("  x" .. tostring(it.amount)) or ""),
+                Font = Enum.Font.GothamMedium,
+                TextSize = 12,
+                TextColor3 = Theme.text,
+                Position = UDim2.fromOffset(18, 5),
+                Size = UDim2.new(1, -112, 0, 16),
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 23,
+            })
+            label(row, {
+                Text = tostring(it.container or "Inventory") .. (it.itype and ("  ·  " .. tostring(it.itype)) or ""),
+                Font = Enum.Font.Code,
+                TextSize = 9,
+                TextColor3 = Theme.hint,
+                Position = UDim2.fromOffset(18, 22),
+                Size = UDim2.new(1, -112, 0, 13),
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 23,
+            })
+            label(row, {
+                Text = "$" .. formatMoney(it.price),
+                Font = Enum.Font.Code,
+                TextSize = 11,
+                TextColor3 = it.price > 0 and Theme.accent or Theme.hint,
+                Position = UDim2.new(1, -96, 0, 0),
+                Size = UDim2.fromOffset(86, 42),
+                TextXAlignment = Enum.TextXAlignment.Right,
+                ZIndex = 23,
+            })
+        end
+    end
+end
+
+--==============================================================================
+-- 14c. UI -- LOCATION RADAR (mapa sem GPS) + QUEST LOG
+--==============================================================================
+function UI:BuildLocationHud()
+    local root = new("Frame", {
+        Name = "LocationHud",
+        Size = UDim2.fromOffset(212, 312),
+        AnchorPoint = Vector2.new(1, 1),
+        Position = UDim2.new(1, -14, 1, -14),
+        BackgroundColor3 = Theme.panel,
+        BorderSizePixel = 0,
+        ClipsDescendants = true,
+        Visible = Cfg.loc_map == true,
+        Active = true,
+        ZIndex = 10,
+    }, self.HudLayer)
+    corner(root, 14)
+    sk(root, "BackgroundColor3", "panel")
+    skStroke(stroke(root, Theme.outline, 1), "outline")
+
+    local header = new("Frame", {
+        Name = "Header",
+        Size = UDim2.new(1, 0, 0, 48),
+        BackgroundColor3 = Theme.card,
+        BorderSizePixel = 0,
+        Active = true,
+        ZIndex = 11,
+    }, root)
+    sk(header, "BackgroundColor3", "card")
+    local bar = new("Frame", {
+        Size = UDim2.fromOffset(3, 24),
+        Position = UDim2.fromOffset(13, 12),
+        BackgroundColor3 = Theme.accent,
+        BorderSizePixel = 0,
+        ZIndex = 12,
+    }, header)
+    corner(bar, 1.5)
+    sk(bar, "BackgroundColor3", "accent")
+    sk(label(header, {
+        Text = "LOCATION",
+        Font = Enum.Font.GothamBold,
+        TextSize = 8,
+        TextColor3 = Theme.hint,
+        Position = UDim2.fromOffset(24, 7),
+        Size = UDim2.new(0, 120, 0, 10),
+        ZIndex = 12,
+    }), "TextColor3", "hint")
+    local mapLabel = sk(label(header, {
+        Text = "MAP",
+        Font = Enum.Font.GothamBold,
+        TextSize = 13,
+        TextColor3 = Theme.text,
+        Position = UDim2.fromOffset(24, 19),
+        Size = UDim2.new(1, -104, 0, 18),
+        TextTruncate = Enum.TextTruncate.AtEnd,
+        ZIndex = 12,
+    }), "TextColor3", "text")
+    local headChip = new("Frame", {
+        Size = UDim2.fromOffset(64, 24),
+        Position = UDim2.new(1, -74, 0, 12),
+        BackgroundColor3 = Theme.track,
+        BorderSizePixel = 0,
+        ZIndex = 12,
+    }, header)
+    corner(headChip, 7)
+    sk(headChip, "BackgroundColor3", "track")
+    local heading = sk(label(headChip, {
+        Text = "N 0°",
+        Font = Enum.Font.Code,
+        TextSize = 9,
+        TextColor3 = Theme.accent,
+        Size = UDim2.fromScale(1, 1),
+        TextXAlignment = Enum.TextXAlignment.Center,
+        ZIndex = 13,
+    }), "TextColor3", "accent")
+    makePanelDraggable(root, header)
+
+    local RSIZE = 184
+    local radar = new("Frame", {
+        Name = "Radar",
+        Size = UDim2.fromOffset(RSIZE, RSIZE),
+        Position = UDim2.fromOffset(14, 56),
+        BackgroundColor3 = Theme.track,
+        BorderSizePixel = 0,
+        ClipsDescendants = true,
+        ZIndex = 11,
+    }, root)
+    corner(radar, 12)
+    sk(radar, "BackgroundColor3", "track")
+    skStroke(stroke(radar, Theme.line, 1), "line")
+
+    -- aneis + cruz
+    for _, rs in ipairs({ 66, 132 }) do
+        local ring = new("Frame", {
+            Size = UDim2.fromOffset(rs, rs),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.5, 0.5),
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            ZIndex = 12,
+        }, radar)
+        corner(ring, UDim.new(1, 0))
+        skStroke(stroke(ring, Theme.line, 1), "line")
+    end
+    local hLine = new("Frame", {
+        Size = UDim2.new(1, 0, 0, 1),
+        Position = UDim2.new(0, 0, 0.5, -0.5),
+        BackgroundColor3 = Theme.line,
+        BackgroundTransparency = 0.4,
+        BorderSizePixel = 0,
+        ZIndex = 12,
+    }, radar)
+    sk(hLine, "BackgroundColor3", "line")
+    local vLine = new("Frame", {
+        Size = UDim2.new(0, 1, 1, 0),
+        Position = UDim2.new(0.5, -0.5, 0, 0),
+        BackgroundColor3 = Theme.line,
+        BackgroundTransparency = 0.4,
+        BorderSizePixel = 0,
+        ZIndex = 12,
+    }, radar)
+    sk(vLine, "BackgroundColor3", "line")
+
+    -- pontos cardeais
+    local function cardinal(text, pos, size)
+        sk(label(radar, {
+            Text = text,
+            Font = Enum.Font.Code,
+            TextSize = 8,
+            TextColor3 = Theme.hint,
+            Position = pos,
+            Size = size,
+            TextXAlignment = Enum.TextXAlignment.Center,
+            ZIndex = 13,
+        }), "TextColor3", "hint")
+    end
+    cardinal("N", UDim2.new(0.5, -8, 0, 3), UDim2.fromOffset(16, 10))
+    cardinal("S", UDim2.new(0.5, -8, 1, -13), UDim2.fromOffset(16, 10))
+    cardinal("E", UDim2.new(1, -14, 0.5, -5), UDim2.fromOffset(12, 10))
+    cardinal("W", UDim2.new(0, 3, 0.5, -5), UDim2.fromOffset(12, 10))
+
+    -- pool de dots (players / vendors / exits)
+    local dots = {}
+    for i = 1, 28 do
+        local dot = new("Frame", {
+            Size = UDim2.fromOffset(6, 6),
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.5, 0.5),
+            BackgroundColor3 = Theme.accent,
+            BorderSizePixel = 0,
+            Visible = false,
+            ZIndex = 14,
+        }, radar)
+        corner(dot, UDim.new(1, 0))
+        dots[i] = dot
+    end
+
+    -- marcador do proprio player (seta = direcao da camera)
+    local marker = new("Frame", {
+        Name = "PlayerMarker",
+        Size = UDim2.fromOffset(18, 18),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5),
+        BackgroundTransparency = 1,
+        ZIndex = 15,
+    }, radar)
+    local mCircle = new("Frame", {
+        Size = UDim2.fromOffset(8, 8),
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5),
+        BackgroundColor3 = Theme.accent,
+        BorderSizePixel = 0,
+        ZIndex = 16,
+    }, marker)
+    corner(mCircle, UDim.new(1, 0))
+    sk(mCircle, "BackgroundColor3", "accent")
+    local mPointer = new("Frame", {
+        Size = UDim2.fromOffset(2.4, 8),
+        AnchorPoint = Vector2.new(0.5, 0),
+        Position = UDim2.new(0.5, 0, 0, 1),
+        BackgroundColor3 = Theme.accent,
+        BorderSizePixel = 0,
+        ZIndex = 16,
+    }, marker)
+    corner(mPointer, 1.2)
+    sk(mPointer, "BackgroundColor3", "accent")
+
+    local coords = sk(label(root, {
+        Text = "X 0  Y 0  Z 0",
+        Font = Enum.Font.Code,
+        TextSize = 10,
+        TextColor3 = Theme.text,
+        Position = UDim2.fromOffset(14, 247),
+        Size = UDim2.fromOffset(RSIZE, 16),
+        TextXAlignment = Enum.TextXAlignment.Center,
+        ZIndex = 12,
+    }), "TextColor3", "text")
+
+    -- legenda
+    local legend = new("Frame", {
+        Size = UDim2.new(1, -28, 0, 14),
+        Position = UDim2.fromOffset(14, 268),
+        BackgroundTransparency = 1,
+        ZIndex = 12,
+    }, root)
+    local function legendItem(x, token, text)
+        local ld = new("Frame", {
+            Size = UDim2.fromOffset(6, 6),
+            Position = UDim2.fromOffset(x, 4),
+            BackgroundColor3 = Theme[token],
+            BorderSizePixel = 0,
+            ZIndex = 13,
+        }, legend)
+        corner(ld, UDim.new(1, 0))
+        sk(ld, "BackgroundColor3", token)
+        sk(label(legend, {
+            Text = text,
+            TextSize = 9,
+            TextColor3 = Theme.hint,
+            Position = UDim2.fromOffset(x + 10, 0),
+            Size = UDim2.fromOffset(48, 14),
+            ZIndex = 13,
+        }), "TextColor3", "hint")
+    end
+    legendItem(2, "accent", "players")
+    legendItem(64, "success", "vendors")
+    legendItem(128, "warn", "exits")
+
+    sk(label(root, {
+        Text = "client radar · no GPS item needed",
+        TextSize = 8,
+        TextColor3 = Theme.hint,
+        Position = UDim2.fromOffset(14, 287),
+        Size = UDim2.fromOffset(RSIZE, 12),
+        TextXAlignment = Enum.TextXAlignment.Center,
+        ZIndex = 12,
+    }), "TextColor3", "hint")
+
+    self.LocHud = {
+        Root = root,
+        Radar = radar,
+        Dots = dots,
+        PlayerMarker = marker,
+        MapLabel = mapLabel,
+        Heading = heading,
+        Coords = coords,
+    }
+end
+
+function UI:UpdateQuestLog()
+    local lbl = self.QuestLog
+    if not lbl then return end
+    local snap = State.questSnap
+    if not snap then
+        if lbl.Text ~= "waiting for quest data..." then lbl.Text = "waiting for quest data..." end
+        return
+    end
+    local lines = {}
+    if snap.last and snap.last.text and snap.last.text ~= "" then
+        table.insert(lines, "> " .. tostring(snap.last.text))
+    end
+    local myPos = State.root and State.root.Position or nil
+    local function distTo(vendor)
+        if not vendor or not myPos then return nil end
+        local inst = Workspace:FindFirstChild(vendor)
+        local part = inst and (inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart", true))
+        if not part then return nil end
+        return math.floor((part.Position - myPos).Magnitude * 0.28 + 0.5)
+    end
+    if #snap.active == 0 then
+        table.insert(lines, "No active quests.")
+    end
+    for _, q in ipairs(snap.active) do
+        local vendor = q.vendor or "?"
+        local d = distTo(q.vendor)
+        table.insert(lines, string.format("[%s] %s -> %s%s",
+            q.readyComplete and "READY" or "ACTIVE", q.name, vendor,
+            d and ("  " .. d .. "m") or ""))
+        for _, o in ipairs(q.objectives) do
+            local mark = o.done and "[x]" or "[ ]"
+            local detail = ""
+            if o.otype == "HandOver" then
+                detail = string.format("  %s have %d/%d", tostring(o.item or "?"), o.have or 0, o.amount)
+            elseif o.amount and o.amount > 1 then
+                detail = string.format("  %d/%d", o.progress or 0, o.amount)
+            end
+            table.insert(lines, string.format("  %s %s%s%s", mark, o.otype, o.optional and " (opt)" or "", detail))
+        end
+    end
+    if #snap.available > 0 then
+        local av = {}
+        for _, a in ipairs(snap.available) do table.insert(av, a.vendor .. " -> " .. a.quest) end
+        table.insert(lines, "Available: " .. table.concat(av, ", "))
+    else
+        table.insert(lines, "Available: none")
+    end
+    local text = table.concat(lines, "\n")
+    if lbl.Text ~= text then lbl.Text = text end
 end
 
 function UI:BuildCombatTabs()
@@ -3242,6 +4038,14 @@ function UI:BuildWorldTabs()
     self:AddToggle(s, "Watermark", "watermark")
     self:AddToggle(s, "Keybind List", "keybind_list")
 
+    s = self:Section(visTab, "Intel", "Right")
+    self:AddToggle(s, "Inventory Viewer", "inv_viewer", { keybind = true, tooltip = "Floating panel with every player's replicated inventory, value and K/D. Click the chip, then press a mouse button to bind." })
+    self:AddToggle(s, "Location Map", "loc_map", { keybind = true, tooltip = "Radar card with your position, heading and nearby players, vendors and exits (no GPS item needed)." })
+    self:AddSlider(s, "Map Range", "loc_range", { min = 20, max = 2000, step = 10, suffix = "m" })
+    self:AddToggle(s, "Map: Players", "loc_players")
+    self:AddToggle(s, "Map: Vendors", "loc_vendors")
+    self:AddToggle(s, "Map: Exits", "loc_exits")
+
     -- ============================== CAMERA ==============================
     local camTab = self:Tab("Camera", "Third person, FOV, zoom and viewmodel")
     s = self:Section(camTab, "Camera", "Left")
@@ -3374,9 +4178,36 @@ function UI:BuildWorldTabs()
     end, { danger = true })
 end
 
+function UI:BuildQuestTab()
+    local qtab = self:Tab("Quests", "Auto activate, hand over and complete quests")
+    local s = self:Section(qtab, "Automation", "Left")
+    self:AddToggle(s, "Auto Activate Quests", "quest_autoactivate", { tooltip = "Asks every available quest at each vendor spawned in the map." })
+    self:AddToggle(s, "Auto Hand Over", "quest_autohandover", { tooltip = "Turns in HandOver objectives at the vendor when the required items are in your inventory." })
+    self:AddToggle(s, "Auto Complete", "quest_autocomplete", { tooltip = "Claims the reward when every required objective is done." })
+    self:AddToggle(s, "Pull From Vault", "quest_pullvault", { tooltip = "Moves the missing HandOver items from your vault to the inventory before handing over." })
+
+    s = self:Section(qtab, "Actions", "Left")
+    self:AddButton(s, "Refresh Quests", function()
+        if self.Actions and self.Actions.QuestRefresh then self.Actions.QuestRefresh() end
+    end)
+    self:AddButton(s, "Activate All", function()
+        if self.Actions and self.Actions.QuestActivate then self.Actions.QuestActivate() end
+    end, { accent = true })
+    self:AddButton(s, "Hand Over Ready", function()
+        if self.Actions and self.Actions.QuestHandover then self.Actions.QuestHandover() end
+    end)
+    self:AddButton(s, "Complete Ready", function()
+        if self.Actions and self.Actions.QuestComplete then self.Actions.QuestComplete() end
+    end)
+
+    s = self:Section(qtab, "Quest Log", "Right")
+    self.QuestLog = self:AddLabel(s, "waiting for quest data...", { wrap = true, height = 220, size = 11 })
+end
+
 function UI:BuildAll()
     self:BuildCombatTabs()
     self:BuildWorldTabs()
+    self:BuildQuestTab()
 end
 
 
@@ -4295,7 +5126,7 @@ local function findLootPosition(inst)
     return inst:FindFirstChildWhichIsA("BasePart", true)
 end
 
-local function formatMoney(n)
+formatMoney = function(n)
     n = math.floor(tonumber(n) or 0)
     if n <= 0 then return "0" end
     local s = tostring(n):reverse():gsub("(%d%d%d)", "%1,"):reverse()
@@ -4957,7 +5788,633 @@ Runtime.updateHud = function()
         UI:Notify("Hit", tostring(hit.hit) .. "  /  " .. tostring(hit.part), 1.5, Theme.accent)
     end
     if Runtime.updateSkin then pcall(Runtime.updateSkin) end
+    if UI.PollHeldBinds then pcall(UI.PollHeldBinds, UI) end
+    if UI.UpdateInventoryViewer then pcall(UI.UpdateInventoryViewer, UI) end
+    if UI.UpdateQuestLog then pcall(UI.UpdateQuestLog, UI) end
     if UI.RefreshKeyList then UI:RefreshKeyList() end
+end
+
+--==============================================================================
+-- 19b. RUNTIME -- INVENTORY VIEWER / QUESTS / LOCATION RADAR
+--==============================================================================
+-- ---- inventory viewer: le o inventario replicado de cada player ----
+local function itemPropsOf(obj)
+    if obj:IsA("ObjectValue") then
+        local v = obj.Value
+        local p = v and v:FindFirstChild("ItemProperties")
+        if p then return p end
+    end
+    return obj:FindFirstChild("ItemProperties")
+end
+
+local function itemPriceOf(obj, props, depth)
+    local price = tonumber(props:GetAttribute("Price"))
+    if not price then
+        local pn = props.Parent and props.Parent.Name or obj.Name
+        price = getItemPrice(pn)
+    end
+    local mult = 1
+    local dur = tonumber(obj:GetAttribute("Durability"))
+    if dur then
+        local maxd = tonumber(props:GetAttribute("OriginalMaxDurability")) or tonumber(obj:GetAttribute("MaxDurability"))
+        if maxd and maxd > 0 then mult = dur / maxd end
+    end
+    local amount = tonumber(obj:GetAttribute("Amount")) or 1
+    local total = (tonumber(price) or 0) * mult * amount
+    local la = obj:FindFirstChild("LoadedAmmo")
+    if la then
+        local itemsList = ReplicatedStorage:FindFirstChild("ItemsList")
+        for _, a in ipairs(la:GetChildren()) do
+            local at = a:GetAttribute("AmmoType")
+            local ai = itemsList and at and itemsList:FindFirstChild(tostring(at))
+            local ap = ai and ai:FindFirstChild("ItemProperties")
+            if ap then
+                total += (tonumber(ap:GetAttribute("Price")) or 0) * (tonumber(a:GetAttribute("Amount")) or 0)
+            end
+        end
+    end
+    local att = obj:FindFirstChild("Attachments")
+    if att and (depth or 0) < 3 then
+        for _, a in ipairs(att:GetChildren()) do
+            local ap = itemPropsOf(a)
+            if ap then total += itemPriceOf(a, ap, (depth or 0) + 1) end
+        end
+    end
+    return total
+end
+
+local function makeInvItem(obj, props, container)
+    local base = string.match(tostring(obj.Name), "^([^@]+)") or tostring(obj.Name)
+    local amount = math.floor(tonumber(obj:GetAttribute("Amount")) or 1)
+    local itype = props:GetAttribute("ItemType")
+    local slot = obj:GetAttribute("Slot")
+    return {
+        name = base,
+        amount = amount > 0 and amount or 1,
+        price = math.floor(itemPriceOf(obj, props, 0) + 0.5),
+        container = container,
+        itype = itype and tostring(itype) or nil,
+        slot = slot and tostring(slot) or nil,
+    }
+end
+
+local function readPlayerInventory(plr, rep)
+    local items = {}
+    local inv = rep:FindFirstChild("Inventory")
+    if inv then
+        for _, slot in ipairs(inv:GetChildren()) do
+            if #items >= 400 then break end
+            local slotTag = tostring(slot:GetAttribute("Slot") or slot.Name)
+            local props = itemPropsOf(slot)
+            if props then
+                table.insert(items, makeInvItem(slot, props, slotTag))
+            end
+            local inner = slot:FindFirstChild("Inventory")
+            if inner then
+                for _, ov in ipairs(inner:GetChildren()) do
+                    if #items >= 400 then break end
+                    local ip = itemPropsOf(ov)
+                    if ip then table.insert(items, makeInvItem(ov, ip, slotTag)) end
+                end
+            end
+        end
+    end
+    local st = rep:FindFirstChild("Status")
+    local gv = st and st:FindFirstChild("GameplayVariables")
+    local equipped
+    local eq = gv and gv:FindFirstChild("EquippedTool")
+    if eq and eq.Value ~= nil and tostring(eq.Value) ~= "" then
+        equipped = tostring(eq.Value)
+    end
+    -- sem slots replicados (ex.: player ainda carregando): usa o hotbar
+    if #items == 0 and gv then
+        local hotbar = gv:FindFirstChild("Hotbar")
+        if hotbar then
+            for _, v in ipairs(hotbar:GetChildren()) do
+                if v:IsA("ObjectValue") and v.Value ~= nil and tostring(v.Value) ~= "" then
+                    local nm = tostring(v.Value)
+                    local base = string.match(nm, "^([^@]+)") or nm
+                    table.insert(items, {
+                        name = base, amount = 1,
+                        price = math.floor(getItemPrice(base) + 0.5),
+                        container = "Hotbar", itype = nil, slot = nil,
+                    })
+                end
+            end
+        end
+    end
+    table.sort(items, function(a, b)
+        if a.price ~= b.price then return a.price > b.price end
+        if a.name ~= b.name then return a.name < b.name end
+        return tostring(a.container) < tostring(b.container)
+    end)
+    local total = 0
+    for _, it in ipairs(items) do total += it.price end
+    return {
+        online = plr.Character ~= nil and plr.Character:FindFirstChild("Humanoid") ~= nil,
+        count = #items,
+        total = total,
+        items = items,
+        equipped = equipped,
+        kda = getKda(plr.Name),
+    }
+end
+
+Runtime.scanPlayerInventories = function()
+    if not State.alive or Cfg.inv_viewer ~= true then return end
+    local rsp = ReplicatedStorage:FindFirstChild("Players")
+    if not rsp then return end
+    local data, order = {}, {}
+    for _, plr in ipairs(Players:GetPlayers()) do
+        local rep = rsp:FindFirstChild(plr.Name)
+        if rep then
+            local ok, entry = pcall(readPlayerInventory, plr, rep)
+            if ok and entry then
+                data[plr.Name] = entry
+                table.insert(order, plr.Name)
+            end
+        end
+    end
+    table.sort(order, function(a, b)
+        if a == LocalPlayer.Name then return true end
+        if b == LocalPlayer.Name then return false end
+        return a < b
+    end)
+    State.invData = { data = data, order = order, updated = os.clock() }
+end
+
+-- ---- quests: modulo Quests + leitura das quests ativas replicadas ----
+local function getQuestModule()
+    if type(State.questMod) == "table" then return State.questMod end
+    local now = os.clock()
+    if State.questModTried and now - State.questModTried < 10 then return nil end
+    State.questModTried = now
+    local ok, mod = pcall(function()
+        local mods = ReplicatedStorage:FindFirstChild("Modules")
+        local qm = mods and mods:FindFirstChild("Quests")
+        if not qm then return nil end
+        return require(qm)
+    end)
+    if ok and type(mod) == "table" then
+        State.questMod = mod
+        pcall(function()
+            if mod.GenerateTempQuests then mod:GenerateTempQuests(LocalPlayer) end
+            mod.QuestsSorted = mod.QuestsSorted or {}
+            mod.QuestsSorted.Start = mod.QuestsSorted.Start or {}
+            if mod.SortQuests then mod:SortQuests() end
+        end)
+        return mod
+    end
+    return nil
+end
+
+local function getQuestsFolder(me)
+    local st = me and me:FindFirstChild("Status")
+    local journey = st and st:FindFirstChild("Journey")
+    return journey and journey:FindFirstChild("Quests")
+end
+
+local function vendorOfQuest(qname)
+    local Q = getQuestModule()
+    if Q and type(Q.Quests) == "table" and type(Q.Quests[qname]) == "table" then
+        local by = Q.Quests[qname].QuestGivenBy
+        if by then return by end
+    end
+    if qname == "Daily" or qname == "Weekly" then return "VaultManager" end
+    return nil
+end
+
+local function countInvItem(me, itemName)
+    local n = 0
+    local inv = me and me:FindFirstChild("Inventory")
+    if not inv or not itemName then return 0 end
+    for _, d in ipairs(inv:GetDescendants()) do
+        if d:IsA("ObjectValue") and d.Name == itemName then
+            n += tonumber(d:GetAttribute("Amount")) or 1
+        end
+    end
+    return n
+end
+
+local function freeInventorySlot(me)
+    local inv = me and me:FindFirstChild("Inventory")
+    if not inv then return nil end
+    for _, f in ipairs(inv:GetDescendants()) do
+        if f:IsA("Folder") and f.Name == "Inventory" and f.Parent and f.Parent:IsA("ObjectValue") then
+            local capKey, cap
+            for k, v in pairs(f:GetAttributes()) do
+                if type(v) == "number" then capKey, cap = k, v break end
+            end
+            if cap and cap > 0 then
+                local used = {}
+                for _, c in ipairs(f:GetChildren()) do
+                    local sl = c:GetAttribute("Slot")
+                    if sl then used[tostring(sl)] = true end
+                end
+                for i = 1, cap do
+                    local slot = tostring(capKey) .. tostring(i)
+                    if not used[slot] then return f, slot end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function buildQuestSnap(me, qf, Q)
+    local snap = { active = {}, available = {}, updated = os.clock() }
+    for _, quest in ipairs(qf:GetChildren()) do
+        if quest:GetAttribute("State") == "Active" then
+            local entry = {
+                name = quest.Name,
+                vendor = vendorOfQuest(quest.Name),
+                objectives = {},
+                readyComplete = false,
+            }
+            local allDone, hasReq = true, false
+            for _, node in ipairs(quest:GetChildren()) do
+                local otype = node:GetAttribute("Type")
+                if otype then
+                    local complete = node:GetAttribute("Complete") == true
+                    local done = complete or node:GetAttribute("Carrying") == true or node:GetAttribute("Placed") == true
+                    local amount = tonumber(node:GetAttribute("Amount")) or 1
+                    local progress = tonumber(node:GetAttribute("Progress")) or 0
+                    local itemName = node:GetAttribute("ItemName")
+                    local obj = {
+                        otype = tostring(otype),
+                        optional = node:GetAttribute("Optional") == true,
+                        done = done,
+                        amount = amount,
+                        progress = progress,
+                        item = itemName,
+                    }
+                    if otype == "HandOver" and itemName then
+                        obj.have = countInvItem(me, itemName)
+                    end
+                    table.insert(entry.objectives, obj)
+                    if not obj.optional then
+                        hasReq = true
+                        if not done then allDone = false end
+                    end
+                end
+            end
+            entry.readyComplete = hasReq and allDone
+            table.insert(snap.active, entry)
+        end
+    end
+    if Q and type(Q.QuestsSorted) == "table" then
+        for vendorName in pairs(Q.QuestsSorted) do
+            if vendorName ~= "Start" and Workspace:FindFirstChild(vendorName) then
+                local ok, avail = pcall(function() return Q:GetAvailableQuest(me, vendorName) end)
+                if ok and avail then
+                    table.insert(snap.available, { vendor = vendorName, quest = tostring(avail) })
+                end
+            end
+        end
+    end
+    table.sort(snap.available, function(a, b) return a.vendor < b.vendor end)
+    return snap
+end
+
+-- puxa do vault os itens de HandOver que faltam no inventario (mesmo caminho do pd_moneyfarm)
+local function pullVaultItems(me, remotes, cd)
+    local vs = me:FindFirstChild("VaultStorage")
+    local vault = vs and vs:FindFirstChild("Inventory")
+    local move = remotes:FindFirstChild("InventoryMove")
+    if not vault or not move then return 0 end
+    local qf = getQuestsFolder(me)
+    if not qf then return 0 end
+    local needs = {}
+    for _, quest in ipairs(qf:GetChildren()) do
+        if quest:GetAttribute("State") == "Active" then
+            for _, node in ipairs(quest:GetChildren()) do
+                if node:GetAttribute("Type") == "HandOver" and not node:GetAttribute("Complete") then
+                    local itemName = node:GetAttribute("ItemName")
+                    local need = (tonumber(node:GetAttribute("Amount")) or 1) - (tonumber(node:GetAttribute("Progress")) or 0)
+                    if itemName and need > 0 then
+                        needs[itemName] = (needs[itemName] or 0) + need
+                    end
+                end
+            end
+        end
+    end
+    local pulled = 0
+    for itemName, need in pairs(needs) do
+        if State.alive and countInvItem(me, itemName) < need then
+            for _, d in ipairs(vault:GetChildren()) do
+                if not State.alive or countInvItem(me, itemName) >= need then break end
+                if d:IsA("ObjectValue") and d.Name == itemName then
+                    local folder, slot = freeInventorySlot(me)
+                    if not folder then break end
+                    local srcSlot = d:GetAttribute("Slot")
+                    if srcSlot then
+                        pcall(function() move:FireServer(srcSlot, slot, d.Parent, folder) end)
+                        local t0 = os.clock()
+                        while d.Parent ~= folder and os.clock() - t0 < 1.5 do task.wait(0.05) end
+                        if d.Parent == folder then
+                            pulled += 1
+                        else
+                            cd.pull = os.clock() + 8
+                            break
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return pulled
+end
+
+-- uma passada: pull vault -> handover -> complete -> activate (force = so o passo pedido)
+Runtime.runQuestPass = function(force)
+    if not State.alive then return nil end
+    local me = getLocalRep()
+    if not me then return nil end
+    local qf = getQuestsFolder(me)
+    if not qf then return nil end
+    local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+    local questRemote = remotes and remotes:FindFirstChild("QuestUpdate")
+    if not questRemote then return nil end
+    local cd = State.questCooldowns or { activate = {}, handover = {}, complete = {}, pull = 0 }
+    State.questCooldowns = cd
+    local result = { activated = 0, handed = 0, completed = 0, pulled = 0 }
+    local function note(msg)
+        State.questLast = { text = msg, at = os.clock() }
+    end
+
+    if not force and on("quest_pullvault") and on("quest_autohandover") and os.clock() >= (cd.pull or 0) then
+        local pulled = 0
+        pcall(function() pulled = pullVaultItems(me, remotes, cd) end)
+        if pulled > 0 then
+            result.pulled = pulled
+            cd.pull = os.clock() + 1
+            note("puxei do vault: " .. tostring(pulled) .. " item(ns)")
+        else
+            cd.pull = math.max(cd.pull or 0, os.clock() + 2)
+        end
+    end
+
+    if (force and force.handover) or (not force and on("quest_autohandover")) then
+        local ready = {}
+        for _, quest in ipairs(qf:GetChildren()) do
+            if quest:GetAttribute("State") == "Active" then
+                local vendor = vendorOfQuest(quest.Name)
+                if vendor then
+                    for _, node in ipairs(quest:GetChildren()) do
+                        if node:GetAttribute("Type") == "HandOver" and not node:GetAttribute("Complete") then
+                            local itemName = node:GetAttribute("ItemName")
+                            local need = (tonumber(node:GetAttribute("Amount")) or 1) - (tonumber(node:GetAttribute("Progress")) or 0)
+                            if itemName and need > 0 and countInvItem(me, itemName) >= need then
+                                ready[vendor] = quest.Name
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        local function handoverProgress(qname)
+            local q2 = getQuestsFolder(me)
+            local sum = 0
+            if q2 then
+                for _, quest in ipairs(q2:GetChildren()) do
+                    if quest.Name == qname then
+                        for _, node in ipairs(quest:GetChildren()) do
+                            if node:GetAttribute("Type") == "HandOver" then
+                                sum += tonumber(node:GetAttribute("Progress")) or 0
+                            end
+                        end
+                    end
+                end
+            end
+            return sum
+        end
+        for vendor, qname in pairs(ready) do
+            if (force and force.handover) or not cd.handover[vendor] or os.clock() >= cd.handover[vendor] then
+                local before = handoverProgress(qname)
+                local ok = pcall(function() return questRemote:InvokeServer("HandOver", vendor) end)
+                task.wait(0.45)
+                local after = handoverProgress(qname)
+                if ok and after > before then
+                    cd.handover[vendor] = os.clock() + 1.5
+                    result.handed += 1
+                    note("HandOver " .. vendor .. " (" .. qname .. ") ok")
+                else
+                    cd.handover[vendor] = os.clock() + 30
+                    note("HandOver " .. vendor .. " (" .. qname .. ") falhou")
+                end
+            end
+        end
+    end
+
+    if (force and force.complete) or (not force and on("quest_autocomplete")) then
+        local qf2 = getQuestsFolder(me)
+        if qf2 then
+            for _, quest in ipairs(qf2:GetChildren()) do
+                if quest:GetAttribute("State") == "Active" then
+                    local allDone, hasReq = true, false
+                    for _, node in ipairs(quest:GetChildren()) do
+                        if not node:GetAttribute("Optional") then
+                            local t = node:GetAttribute("Type")
+                            if t then
+                                hasReq = true
+                                if not (node:GetAttribute("Complete") or node:GetAttribute("Carrying") or node:GetAttribute("Placed")) then
+                                    allDone = false
+                                end
+                            end
+                        end
+                    end
+                    if hasReq and allDone then
+                        if (force and force.complete) or not cd.complete[quest.Name] or os.clock() >= cd.complete[quest.Name] then
+                            local ok, resp = pcall(function() return questRemote:InvokeServer("Complete", quest.Name) end)
+                            task.wait(0.45)
+                            if ok and resp then
+                                cd.complete[quest.Name] = os.clock() + 60
+                                result.completed += 1
+                                note("Complete " .. quest.Name .. " ok")
+                            else
+                                cd.complete[quest.Name] = os.clock() + 10
+                                note("Complete " .. quest.Name .. " recusado")
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    if (force and force.activate) or (not force and on("quest_autoactivate")) then
+        local Q = getQuestModule()
+        if Q and type(Q.QuestsSorted) == "table" then
+            local me2 = getLocalRep() or me
+            for vendorName in pairs(Q.QuestsSorted) do
+                if vendorName ~= "Start" and Workspace:FindFirstChild(vendorName) then
+                    if (force and force.activate) or not cd.activate[vendorName] or os.clock() >= cd.activate[vendorName] then
+                        local ok, avail = pcall(function() return Q:GetAvailableQuest(me2, vendorName) end)
+                        if ok and avail then
+                            local ok2, res = pcall(function() return Q.new(avail) end)
+                            if ok2 and res then
+                                cd.activate[vendorName] = os.clock() + 5
+                                result.activated += 1
+                                note("quest ativada: " .. tostring(avail) .. " (" .. vendorName .. ")")
+                            else
+                                cd.activate[vendorName] = os.clock() + 30
+                                note("falhou ativar " .. tostring(avail) .. " (" .. vendorName .. ")")
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return result
+end
+
+Runtime.refreshQuestSnap = function()
+    local me = getLocalRep()
+    if not me then return nil end
+    local qf = getQuestsFolder(me)
+    if not qf then return nil end
+    local Q = getQuestModule()
+    local ok, snap = pcall(buildQuestSnap, me, qf, Q)
+    if ok and snap then
+        snap.last = State.questLast
+        State.questSnap = snap
+        return snap
+    end
+    return nil
+end
+
+Runtime.updateQuests = function()
+    if not State.alive then return end
+    pcall(Runtime.runQuestPass, nil)
+    pcall(Runtime.refreshQuestSnap)
+end
+
+-- ---- location radar: posicao/direcao do player + entidades num mapa sem GPS ----
+local function collectVendorEntries()
+    local names, seen = {}, {}
+    local function add(n)
+        if n and n ~= "Start" and not seen[n] then
+            seen[n] = true
+            table.insert(names, n)
+        end
+    end
+    local Q = getQuestModule()
+    if Q and type(Q.QuestsSorted) == "table" then
+        for vendorName in pairs(Q.QuestsSorted) do add(vendorName) end
+    end
+    add("VaultManager")
+    if #names <= 1 then
+        pcall(function()
+            local mods = ReplicatedStorage:FindFirstChild("Modules")
+            local ut = mods and mods:FindFirstChild("UniversalTables")
+            if not ut then return end
+            local mod = require(ut)
+            local tbl = type(mod) == "table" and mod.UniversalTable or nil
+            if tbl and type(tbl.Vendor) == "table" then
+                for name in pairs(tbl.Vendor) do add(name) end
+            end
+        end)
+    end
+    local out = {}
+    for _, name in ipairs(names) do
+        local inst = Workspace:FindFirstChild(name)
+        if inst then
+            local part = inst:IsA("BasePart") and inst or (inst.PrimaryPart or inst:FindFirstChildWhichIsA("BasePart", true))
+            if part then table.insert(out, { name = name, pos = part.Position }) end
+        end
+    end
+    return out
+end
+
+local function compassDir(deg)
+    local dirs = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }
+    return dirs[math.floor((deg + 22.5) / 45) % 8 + 1]
+end
+
+Runtime.updateLocationHud = function()
+    local hud = UI.LocHud
+    if not hud then return end
+    local show = on("loc_map")
+    if hud.Root.Visible ~= show then hud.Root.Visible = show end
+    if not show then return end
+    local root = State.root or (State.char and State.char:FindFirstChild("HumanoidRootPart"))
+    if not root or not Camera then return end
+    local pos = root.Position
+    local now = os.clock()
+
+    local mapName = Workspace:GetAttribute("MapName")
+    local mapText = mapName and tostring(mapName) or "UNKNOWN"
+    if hud.MapLabel.Text ~= mapText then hud.MapLabel.Text = mapText end
+
+    local look = Camera.CFrame.LookVector
+    local heading = (math.deg(math.atan2(look.X, -look.Z)) + 360) % 360
+    local hText = string.format("%s %d", compassDir(heading), math.floor(heading + 0.5) % 360)
+    if hud.Heading.Text ~= hText then hud.Heading.Text = hText end
+    hud.PlayerMarker.Rotation = heading
+
+    local cText = string.format("X %d  Y %d  Z %d", math.floor(pos.X + 0.5), math.floor(pos.Y + 0.5), math.floor(pos.Z + 0.5))
+    if hud.Coords.Text ~= cText then hud.Coords.Text = cText end
+
+    -- cache de vendors/exits (5 s)
+    if not State.locCacheAt or now - State.locCacheAt > 5 then
+        State.locCacheAt = now
+        State.vendorPos = collectVendorEntries()
+        local exits = {}
+        local nc = Workspace:FindFirstChild("NoCollision")
+        local ex = nc and nc:FindFirstChild("ExitLocations")
+        if ex then
+            for _, e in ipairs(ex:GetChildren()) do
+                if e.Name == "Exit" and e:IsA("BasePart") then table.insert(exits, e.Position) end
+            end
+        end
+        State.exitPos = exits
+    end
+
+    local rangeM = clamp(tonumber(Cfg.loc_range) or 200, 20, 2000)
+    local rangeStuds = rangeM / 0.28
+    local half = 92
+    local scale = half / rangeStuds
+
+    local ents = {}
+    if Cfg.loc_players == true then
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LocalPlayer then
+                local r = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+                if r then table.insert(ents, { pos = r.Position, col = Theme.accent }) end
+            end
+        end
+    end
+    if Cfg.loc_vendors == true then
+        for _, v in ipairs(State.vendorPos or {}) do
+            table.insert(ents, { pos = v.pos, col = Theme.success })
+        end
+    end
+    if Cfg.loc_exits == true then
+        for _, ep in ipairs(State.exitPos or {}) do
+            table.insert(ents, { pos = ep, col = Theme.warn })
+        end
+    end
+
+    local dots = hud.Dots
+    for i = 1, #dots do
+        local dot = dots[i]
+        local e = ents[i]
+        if e then
+            local dx = (e.pos.X - pos.X) * scale
+            local dz = (e.pos.Z - pos.Z) * scale
+            local dd = math.sqrt(dx * dx + dz * dz)
+            if dd > half - 5 then
+                local k = (half - 5) / dd
+                dx, dz = dx * k, dz * k
+            end
+            dot.Position = UDim2.new(0.5, dx, 0.5, dz)
+            if dot.BackgroundColor3 ~= e.col then dot.BackgroundColor3 = e.col end
+            if not dot.Visible then dot.Visible = true end
+        elseif dot.Visible then
+            dot.Visible = false
+        end
+    end
 end
 
 --==============================================================================
@@ -5798,6 +7255,26 @@ UI.Actions.ExplodeMines = function()
     end)
 end
 
+local function questButtonPass(forceKey, resKey, label)
+    task.spawn(function()
+        if not Runtime.runQuestPass then return end
+        local r = Runtime.runQuestPass({ [forceKey] = true })
+        if Runtime.refreshQuestSnap then pcall(Runtime.refreshQuestSnap) end
+        local n = (r and r[resKey]) or 0
+        UI:Notify("Quests", tostring(label) .. ": " .. tostring(n), 3, n > 0 and Theme.success or Theme.warn)
+    end)
+end
+
+UI.Actions.QuestRefresh = function()
+    if Runtime.refreshQuestSnap then pcall(Runtime.refreshQuestSnap) end
+    if UI.UpdateQuestLog then pcall(UI.UpdateQuestLog, UI) end
+    UI:Notify("Quests", "Quest state refreshed", 2, Theme.accent)
+end
+
+UI.Actions.QuestActivate = function() questButtonPass("activate", "activated", "Activated") end
+UI.Actions.QuestHandover = function() questButtonPass("handover", "handed", "Handed over") end
+UI.Actions.QuestComplete = function() questButtonPass("complete", "completed", "Completed") end
+
 UI.Actions.Unload = function()
     local v = genv.VESPER
     if type(v) == "table" and type(v.Unload) == "function" then
@@ -5834,6 +7311,14 @@ local function unloadVesper()
     State.resolverOffset = 0
     State.autoShotHoldUntil = 0
     State.autoShotHeld = nil
+    State.invData = nil
+    State.questSnap = nil
+    State.questLast = nil
+    State.questCooldowns = nil
+    State.questMod = nil
+    State.locCacheAt = nil
+    State.vendorPos = nil
+    State.exitPos = nil
 
     -- springs de recuo/lean do estado da arma equipada (fora do hook o jogo nao reescreve)
     local fst = State.fpsState
@@ -5937,11 +7422,32 @@ local function startLoops()
             task.wait(0.5)
         end
     end)
-    -- HUD (watermark, hit log, keylist) 4 Hz
+    -- HUD (watermark, hit log, keylist, inventory viewer) 4 Hz
     task.spawn(function()
         while State.alive and not State.unloaded do
             pcall(Runtime.updateHud)
             task.wait(0.25)
+        end
+    end)
+    -- inventario replicado dos players 1 Hz
+    task.spawn(function()
+        while State.alive and not State.unloaded do
+            pcall(Runtime.scanPlayerInventories)
+            task.wait(1)
+        end
+    end)
+    -- quests: ativar / entregar / completar + snapshot do log
+    task.spawn(function()
+        while State.alive and not State.unloaded do
+            pcall(Runtime.updateQuests)
+            task.wait(1)
+        end
+    end)
+    -- radar de localizacao 15 Hz
+    task.spawn(function()
+        while State.alive and not State.unloaded do
+            pcall(Runtime.updateLocationHud)
+            task.wait(0.066)
         end
     end)
     -- ESP + FOV circles (taxa configuravel)
