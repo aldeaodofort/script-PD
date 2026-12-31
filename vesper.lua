@@ -1,7 +1,7 @@
 --[[
 ================================================================================
   VESPER  --  Project Delta  (Roblox / Luau)
-  Version 1.1.1  |  single-file build: GUI + runtime
+  Version 1.1.2  |  single-file build: GUI + runtime
   -----------------------------------------------------------------------------
   Load    : loadstring(game:HttpGet("https://raw.githubusercontent.com/aldeaodofort/script-PD/refs/heads/main/loader.lua"))()
   Unload  : Settings -> Unload   |   getgenv().VESPER:Unload()
@@ -101,7 +101,7 @@ end
 local State = {
     alive = true,
     started = os.clock(),
-    version = "1.1.1",
+    version = "1.1.2",
     char = nil,
     root = nil,
     hum = nil,
@@ -3331,22 +3331,27 @@ local function resolverBodyState()
     return false, 0
 end
 
--- trava o root em posicao salva + offset enquanto o resolver esta ativo
+-- desloca o root em Y relativo a posicao ATUAL -- sem travar em CFrame salvo
+-- (travar congelava o personagem: nao dava para andar com o resolver ligado).
+-- State.resolverOffset guarda o deslocamento ja aplicado: so escreve o CFrame
+-- quando o valor muda, entao nao acumula offset (nao voa) nem briga com o physics.
 local function applyResolver()
     local active, amount = resolverBodyState()
     local root = State.root
     if active and root then
         if not State.resolverSaved then
-            State.resolverSaved = root.CFrame
+            State.resolverSaved = true
             local hum = State.hum
             if hum then pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false) end) end
         end
-        root.CFrame = State.resolverSaved + Vector3.new(0, amount, 0)
-    elseif State.resolverSaved then
-        if root and root.Parent then
-            root.CFrame = State.resolverSaved
+        local delta = amount - (State.resolverOffset or 0)
+        if math.abs(delta) > 0.001 then
+            root.CFrame = root.CFrame + Vector3.new(0, delta, 0)
+            State.resolverOffset = amount
         end
+    elseif State.resolverSaved then
         State.resolverSaved = nil
+        State.resolverOffset = 0
         local hum = State.hum
         if hum then pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true) end) end
     end
@@ -3995,8 +4000,8 @@ local function selectTarget(prefix, cands, center, camPos, prevInst)
         if allowed and c.dist <= maxD then
             local part = c.part or pickPart(c.char, partMode, hsr)
             if part and part.Parent then
-                local sp, onScreen = Camera:WorldToViewportPoint(part.Position)
-                if onScreen and sp.Z > 0 then
+                local sp = Camera:WorldToViewportPoint(part.Position)
+                if sp.Z > 0 then
                     local dc = (Vector2.new(sp.X, sp.Y) - center).Magnitude
                     if dc <= fovPx then
                         local vis = true
@@ -4453,8 +4458,8 @@ Runtime.updateEsp = function()
     local used = 0
     for _, it in ipairs(items) do
         if it.dot then
-            local sp, on = Camera:WorldToViewportPoint(it.rootPos)
-            if on and sp.Z > 0 then
+            local sp = Camera:WorldToViewportPoint(it.rootPos)
+            if sp.Z > 0 then
                 used += 1
                 local s = espSlot(used)
                 s.holder.Visible = true
@@ -4478,9 +4483,11 @@ Runtime.updateEsp = function()
         else
             local topW = it.head and (it.head.Position + Vector3.new(0, 1, 0)) or (it.rootPos + Vector3.new(0, it.veh and 2.5 or 2.2, 0))
             local botW = it.rootPos - Vector3.new(0, (it.hip or 2) * 1.5, 0)
-            local topSp, topOn = Camera:WorldToViewportPoint(topW)
-            local botSp, botOn = Camera:WorldToViewportPoint(botW)
-            if topOn and botOn and topSp.Z > 0 and botSp.Z > 0 then
+            local topSp = Camera:WorldToViewportPoint(topW)
+            local botSp = Camera:WorldToViewportPoint(botW)
+            -- nao exige onScreen -- com o alvo perto/na borda um dos pontos sai
+            -- da tela, onScreen vira false e o ESP sumia; so importa estar na frente (Z>0)
+            if topSp.Z > 0 and botSp.Z > 0 then
                 local h = math.abs(botSp.Y - topSp.Y)
                 if h >= 4 and h <= 4000 then
                     local w = h * 0.8
@@ -4962,7 +4969,23 @@ ApplyWorld = function()
         end
     end
 
-    -- nevoa
+    -- nevoa: o PD usa Atmosphere (Density) -- FogEnd legado sozinho nao limpa a nevoa
+    if W.atmo == nil then
+        W.atmo = {}
+        for _, a in ipairs(Lighting:GetChildren()) do
+            if a:IsA("Atmosphere") then W.atmo[a] = a.Density end
+        end
+    end
+    local fogOn = Cfg.nofog == true or potato
+    for a, d in pairs(W.atmo) do
+        if a.Parent then
+            if fogOn then
+                if a.Density ~= 0 then a.Density = 0 end
+            elseif a.Density ~= d then
+                a.Density = d
+            end
+        end
+    end
     if W.fogEnd == nil then W.fogEnd = Lighting.FogEnd end
     if Cfg.nofog == true then
         local v = tonumber(Cfg.fog_end) or 5000
@@ -5079,6 +5102,11 @@ local function restoreWorld()
     local W = State.world
     if not W then return end
     if W.fogEnd ~= nil and W.fogOn then pcall(function() Lighting.FogEnd = W.fogEnd end) end
+    if W.atmo then
+        for a, d in pairs(W.atmo) do
+            pcall(function() a.Density = d end)
+        end
+    end
     if W.clockTime ~= nil and W.todOn then pcall(function() Lighting.ClockTime = W.clockTime end) end
     if W.globalShadows ~= nil and W.potatoOn then pcall(function() Lighting.GlobalShadows = W.globalShadows end) end
     if W.deco ~= nil and W.deco ~= true and Terrain then
@@ -5391,10 +5419,8 @@ local function unloadVesper()
         pcall(setGameFov, State.savedFov)
         State.fovApplied = nil
     end
-    if State.resolverSaved and State.root then
-        pcall(function() State.root.CFrame = State.resolverSaved end)
-    end
     State.resolverSaved = nil
+    State.resolverOffset = 0
 
     -- springs de recuo/lean do estado da arma equipada (fora do hook o jogo nao reescreve)
     local fst = State.fpsState

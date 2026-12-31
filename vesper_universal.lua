@@ -1,7 +1,7 @@
 --[[
 ================================================================================
   VESPER  --  Universal build  (Roblox / Luau -- any game)
-  Version 1.1.1  |  single-file build: GUI + runtime
+  Version 1.1.3  |  single-file build: GUI + runtime
   -----------------------------------------------------------------------------
   Load    : loadstring(game:HttpGet("https://raw.githubusercontent.com/aldeaodofort/script-PD/refs/heads/main/loader.lua"))()
             no seletor do loader, escolha "Universal (any game)"
@@ -12,12 +12,19 @@
   Recursos que dependem dos modulos do Project Delta (Bullet/FPS, FLE,
   remotes, loot, minas) detectam a ausencia e ficam inertes; ESP de players,
   aimbot de camera, FOV circles, HUD, tema e configs funcionam em qualquer jogo.
+  Otimizada para qualquer jogo: sem a pasta Modules do PD o getgc nao roda;
+  loops com early-out quando o recurso esta desligado; scan de minas com
+  backoff fora do PD; cache de IA/veiculo e world so quando ligados; FOV
+  circles so escrevem propriedade quando o valor muda.
 ================================================================================
 ]]
 
 if not game:IsLoaded() then game.Loaded:Wait() end
 
 -- universal: sem checagem de CreatorId/PlaceId -- roda em qualquer jogo
+-- IS_DELTA so liga atalhos/otimizacoes especificas do Project Delta (nunca barra a execucao)
+local IS_DELTA = false
+pcall(function() IS_DELTA = game.CreatorId == 3765739 end)
 
 local genv = (getgenv and getgenv()) or _G
 if type(genv.VESPER) == "table" and type(genv.VESPER.Unload) == "function" then
@@ -104,8 +111,9 @@ end
 local State = {
     alive = true,
     started = os.clock(),
-    version = "1.1.1",
+    version = "1.1.3",
     build = "universal",
+    isDelta = IS_DELTA,
     char = nil,
     root = nil,
     hum = nil,
@@ -3279,7 +3287,16 @@ end
 local OldNamecall, OldNewIndex, OldBullet, OldClient
 local resolverState, autoLootContainer, addHitLog, spawnHitTracer
 
+-- universal: modulos do Project Delta vivem em ReplicatedStorage.Modules (FPS/FLE).
+-- Sem eles o getgc(true) nao tem o que achar -- pula o scan inteiro (caro em jogo grande).
+local function hasDeltaModules()
+    local mf = ReplicatedStorage:FindFirstChild("Modules")
+    if not mf then return false end
+    return mf:FindFirstChild("FPS") ~= nil or mf:FindFirstChild("FunctionLibraryExtension") ~= nil
+end
+
 local function findModules()
+    if not hasDeltaModules() then return false end
     pcall(function()
         for _, v in ipairs(getgcFn(true)) do
             if type(v) == "table" then
@@ -3335,22 +3352,27 @@ local function resolverBodyState()
     return false, 0
 end
 
--- trava o root em posicao salva + offset enquanto o resolver esta ativo
+-- desloca o root em Y relativo a posicao ATUAL -- sem travar em CFrame salvo
+-- (travar congelava o personagem: nao dava para andar com o resolver ligado).
+-- State.resolverOffset guarda o deslocamento ja aplicado: so escreve o CFrame
+-- quando o valor muda, entao nao acumula offset (nao voa) nem briga com o physics.
 local function applyResolver()
     local active, amount = resolverBodyState()
     local root = State.root
     if active and root then
         if not State.resolverSaved then
-            State.resolverSaved = root.CFrame
+            State.resolverSaved = true
             local hum = State.hum
             if hum then pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false) end) end
         end
-        root.CFrame = State.resolverSaved + Vector3.new(0, amount, 0)
-    elseif State.resolverSaved then
-        if root and root.Parent then
-            root.CFrame = State.resolverSaved
+        local delta = amount - (State.resolverOffset or 0)
+        if math.abs(delta) > 0.001 then
+            root.CFrame = root.CFrame + Vector3.new(0, delta, 0)
+            State.resolverOffset = amount
         end
+    elseif State.resolverSaved then
         State.resolverSaved = nil
+        State.resolverOffset = 0
         local hum = State.hum
         if hum then pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true) end) end
     end
@@ -3767,6 +3789,15 @@ end
 
 local function installHooks()
     if State.hooksInstalled then return true end
+    if not hasDeltaModules() then
+        -- universal: jogo sem a pasta Modules do PD -- nao ha modulo para hookar, nao insiste
+        if not State.hookWarned then
+            State.hookWarned = true
+            warn("[VESPER] modulos Bullet/FPS nao encontrados (sem pasta Modules) -- recursos exclusivos do Project Delta ficam inertes")
+        end
+        State.hookTries = 12
+        return false
+    end
     if not findModules() then
         if not State.hookWarned then
             State.hookWarned = true
@@ -3935,6 +3966,17 @@ local function refreshWorldCache()
     State.vehCache = veh
 end
 
+-- universal: so varre AiZones/Vehicles quando algum recurso de IA/veiculo esta ligado
+local function worldCacheNeeded()
+    if Cfg.esp_ai == true or Cfg.esp_vehicles == true then return true end
+    if Cfg.aimbot == true and (Cfg.aimbot_ai == true or Cfg.aimbot_vehicles == true) then return true end
+    if (Cfg.silent == true or (Cfg.autoshot == true and Cfg.autoshot_mode == "FOV"))
+        and (Cfg.silent_ai == true or Cfg.silent_vehicles == true) then
+        return true
+    end
+    return false
+end
+
 -- candidatos vivos dentro do alcance maximo (metros)
 local function collectCandidates(maxDist)
     local camPos = Camera.CFrame.Position
@@ -4002,8 +4044,8 @@ local function selectTarget(prefix, cands, center, camPos, prevInst)
         if allowed and c.dist <= maxD then
             local part = c.part or pickPart(c.char, partMode, hsr)
             if part and part.Parent then
-                local sp, onScreen = Camera:WorldToViewportPoint(part.Position)
-                if onScreen and sp.Z > 0 then
+                local sp = Camera:WorldToViewportPoint(part.Position)
+                if sp.Z > 0 then
                     local dc = (Vector2.new(sp.X, sp.Y) - center).Magnitude
                     if dc <= fovPx then
                         local vis = true
@@ -4031,6 +4073,17 @@ end
 
 Runtime.updateTargets = function()
     if not State.alive then return end
+    local autoshotFov = Cfg.autoshot == true and Cfg.autoshot_mode == "FOV" and kbActive("autoshot")
+    local needAim = Cfg.aimbot == true and kbActive("aimbot")
+    local needSilent = Cfg.silent == true or autoshotFov
+    -- universal: nada ligado -> nem toca em Camera/isAlive/collectCandidates
+    if not needAim and not needSilent then
+        State.aimTarget = nil
+        State.silentTarget = nil
+        State.silentPart = nil
+        State.silentData = nil
+        return
+    end
     if not isAlive() or not Camera then
         State.aimTarget = nil
         State.silentTarget = nil
@@ -4040,19 +4093,19 @@ Runtime.updateTargets = function()
     end
     local center = screenCenter()
     local camPos = Camera.CFrame.Position
+    -- universal: uma coleta so para os dois alvos (selectTarget filtra pelo maxdist de cada um)
+    local maxD = math.max(tonumber(Cfg.aimbot_maxdist) or 500, tonumber(Cfg.silent_maxdist) or 500)
+    local cands = collectCandidates(maxD)
 
-    if Cfg.aimbot == true then
+    if needAim then
         local prevInst = State.aimTarget and State.aimTarget.inst or nil
-        local cands = collectCandidates(tonumber(Cfg.aimbot_maxdist) or 500)
         State.aimTarget = selectTarget("aimbot", cands, center, camPos, prevInst)
     else
         State.aimTarget = nil
     end
 
-    local autoshotFov = Cfg.autoshot == true and Cfg.autoshot_mode == "FOV" and kbActive("autoshot")
-    if Cfg.silent == true or autoshotFov then
+    if needSilent then
         local prevInst = State.silentTarget
-        local cands = collectCandidates(tonumber(Cfg.silent_maxdist) or 500)
         local best = selectTarget("silent", cands, center, camPos, prevInst)
         State.silentData = best
         State.silentTarget = best and best.inst or nil
@@ -4083,9 +4136,11 @@ Runtime.onRenderAimbot = function(dt)
     if Workspace.CurrentCamera ~= Camera and Workspace.CurrentCamera then
         Camera = Workspace.CurrentCamera
     end
+    -- universal: confere config antes de isAlive/target (custo zero com aimbot desligado)
+    if Cfg.aimbot ~= true or not kbActive("aimbot") then return end
     if not isAlive() then return end
     local t = State.aimTarget
-    if not t or Cfg.aimbot ~= true or not kbActive("aimbot") then return end
+    if not t then return end
     local part = t.part
     if not part or not part.Parent then return end
     local camPos = Camera.CFrame.Position
@@ -4301,10 +4356,29 @@ Runtime.updateSkin = function()
     end
 end
 
+-- universal: algum recurso de ESP/FOV circle ligado? (early-out do loop)
+local function espWanted()
+    return Cfg.esp_players == true or Cfg.esp_ai == true or Cfg.esp_vehicles == true
+        or Cfg.esp_corpses == true or Cfg.esp_containers == true or Cfg.esp_exits == true
+        or (Cfg.aimbot == true and Cfg.aimbot_fov_circle == true)
+        or (Cfg.silent == true and Cfg.silent_fov_circle == true)
+end
+
 Runtime.updateEsp = function()
     if not State.alive or not UI.EspLayer or not Camera then return end
-    local items = {}
-    local wantedHL = {}
+    local fovOn = (Cfg.aimbot == true and Cfg.aimbot_fov_circle == true)
+        or (Cfg.silent == true and Cfg.silent_fov_circle == true)
+    -- universal: sem ESP, sem FOV circle (nem desenhado no tick anterior) e sem slots -> nada a fazer
+    if not espWanted() and not State.fovWasOn and State.espCount == 0 and next(State.highlights) == nil then
+        return
+    end
+    State.fovWasOn = fovOn
+    local items = State.espItems
+    if not items then items = {}; State.espItems = items end
+    table.clear(items)
+    local wantedHL = State.espWanted
+    if not wantedHL then wantedHL = {}; State.espWanted = wantedHL end
+    table.clear(wantedHL)
     local camPos = Camera.CFrame.Position
 
     if Cfg.esp_players == true then
@@ -4460,8 +4534,8 @@ Runtime.updateEsp = function()
     local used = 0
     for _, it in ipairs(items) do
         if it.dot then
-            local sp, on = Camera:WorldToViewportPoint(it.rootPos)
-            if on and sp.Z > 0 then
+            local sp = Camera:WorldToViewportPoint(it.rootPos)
+            if sp.Z > 0 then
                 used += 1
                 local s = espSlot(used)
                 s.holder.Visible = true
@@ -4485,9 +4559,11 @@ Runtime.updateEsp = function()
         else
             local topW = it.head and (it.head.Position + Vector3.new(0, 1, 0)) or (it.rootPos + Vector3.new(0, it.veh and 2.5 or 2.2, 0))
             local botW = it.rootPos - Vector3.new(0, (it.hip or 2) * 1.5, 0)
-            local topSp, topOn = Camera:WorldToViewportPoint(topW)
-            local botSp, botOn = Camera:WorldToViewportPoint(botW)
-            if topOn and botOn and topSp.Z > 0 and botSp.Z > 0 then
+            local topSp = Camera:WorldToViewportPoint(topW)
+            local botSp = Camera:WorldToViewportPoint(botW)
+            -- universal: nao exige onScreen -- com o alvo perto/na borda um dos pontos sai
+            -- da tela, onScreen vira false e o ESP sumia; so importa estar na frente (Z>0)
+            if topSp.Z > 0 and botSp.Z > 0 then
                 local h = math.abs(botSp.Y - topSp.Y)
                 if h >= 4 and h <= 4000 then
                     local w = h * 0.8
@@ -4578,17 +4654,28 @@ end
 Runtime.updateFovCircles = function()
     if not Camera then return end
     local center = screenCenter()
-    local function apply(c, cfgFov, dynamic, visible, color, glowOn)
+    local draw = State.fovDraw
+    if not draw then draw = {}; State.fovDraw = draw end
+    -- universal: so escreve Position/Size/Color quando algo mudou (evita 60 Hz de property writes)
+    local function apply(key, c, cfgFov, dynamic, visible, color, glowOn)
         if not c or not c.circle then return end
+        local last = draw[key]
         if not visible then
-            if c.circle.Visible then c.circle.Visible = false end
-            for _, g in ipairs(c.glow) do
-                if g.frame.Visible then g.frame.Visible = false end
+            if last and last.vis then
+                c.circle.Visible = false
+                for _, g in ipairs(c.glow) do g.frame.Visible = false end
+                last.vis = false
             end
             return
         end
         local radius = effFov(cfgFov, dynamic) * 2
-        local pos = UDim2.fromOffset(center.X, center.Y)
+        local cx, cy = center.X, center.Y
+        local cr, cg, cb = color.r or 1, color.g or 1, color.b or 1
+        if last and last.vis and last.radius == radius and last.cx == cx and last.cy == cy
+            and last.r == cr and last.g == cg and last.b == cb and last.glow == glowOn then
+            return
+        end
+        local pos = UDim2.fromOffset(cx, cy)
         c.circle.Visible = true
         c.circle.Position = pos
         c.circle.Size = UDim2.fromOffset(radius, radius)
@@ -4601,10 +4688,11 @@ Runtime.updateFovCircles = function()
                 g.stroke.Color = toColor3(color)
             end
         end
+        draw[key] = { vis = true, radius = radius, cx = cx, cy = cy, r = cr, g = cg, b = cb, glow = glowOn }
     end
-    apply(UI.FovAim, Cfg.aimbot_fov, Cfg.aimbot_dynamic_fov == true,
+    apply("aim", UI.FovAim, Cfg.aimbot_fov, Cfg.aimbot_dynamic_fov == true,
         Cfg.aimbot == true and Cfg.aimbot_fov_circle == true, Cfg.col_fov, false)
-    apply(UI.FovSilent, Cfg.silent_fov, Cfg.silent_dynamic_fov == true,
+    apply("silent", UI.FovSilent, Cfg.silent_fov, Cfg.silent_dynamic_fov == true,
         Cfg.silent == true and Cfg.silent_fov_circle == true, Cfg.col_silent_fov, Cfg.silent_fov_glow == true)
 end
 
@@ -4633,7 +4721,9 @@ Runtime.updateHud = function()
         local hit = table.remove(State.hitLog, 1)
         UI:Notify("Hit", tostring(hit.hit) .. "  /  " .. tostring(hit.part), 1.5, Theme.accent)
     end
-    if Runtime.updateSkin then pcall(Runtime.updateSkin) end
+    if (Cfg.skinchanger == true or next(State.skinCache) ~= nil) and Runtime.updateSkin then
+        pcall(Runtime.updateSkin)
+    end
     if UI.RefreshKeyList then UI:RefreshKeyList() end
 end
 
@@ -4641,8 +4731,9 @@ end
 -- 20. RUNTIME -- AUTO SHOT / HOVER LOOT / MINES
 --==============================================================================
 Runtime.updateAutoShot = function()
-    if not State.alive or not isAlive() or not Camera then return end
+    if not State.alive then return end
     if not on("autoshot") then return end
+    if not isAlive() or not Camera then return end
     local now = os.clock()
     local delay = math.max(tonumber(Cfg.autoshot_delay) or 0.02, 0.02)
     if State.lastAutoShot and now - State.lastAutoShot < delay then return end
@@ -4727,6 +4818,8 @@ Runtime.updateMines = function()
     if not State.alive then return end
     local hlTable = State.mineHL
     if not (Cfg.mine_manip == true and (Cfg.mine_highlight == true or Cfg.mine_remove == true)) then
+        State.mineNextScan = nil
+        State.mineMiss = nil
         if next(hlTable) ~= nil then
             for k, h in pairs(hlTable) do
                 pcall(function() h:Destroy() end)
@@ -4735,7 +4828,19 @@ Runtime.updateMines = function()
         end
         return
     end
+    -- universal: fora do PD, sem mina no mapa o scan de Workspace:GetDescendants() vai espacando
+    -- (0.5s -> 1s -> 2s -> 4s -> 8s); achou mina, volta a escanear todo tick
+    local now = os.clock()
+    if State.mineNextScan and now < State.mineNextScan then return end
     local mines = collectMines()
+    if #mines == 0 and not IS_DELTA then
+        State.mineMiss = (State.mineMiss or 0) + 1
+        local step = 0.5 * (2 ^ math.min(State.mineMiss - 1, 4))
+        State.mineNextScan = now + math.min(step, 8)
+    else
+        State.mineMiss = nil
+        State.mineNextScan = nil
+    end
     local wanted = {}
     for _, m in ipairs(mines) do
         if Cfg.mine_remove == true then
@@ -4789,10 +4894,19 @@ end
 
 Runtime.updateMovement = function()
     if not State.alive then return end
+    local moved = State.moved
+    -- universal: nada de movimento/resolver ligado (nem estado pendente de restore) -> sai cedo
+    local any = Cfg.maxangle_override == true or Cfg.jump_override == true
+        or Cfg.hipheight_override == true or Cfg.gravity_override == true
+        or Cfg.nofall == true or Cfg.omnisprint == true
+        or on("spiderman") or on("speed") or on("bhop")
+        or on("resolver") or on("reverse_resolver")
+        or moved.maxAngleOn or moved.jumpOn or moved.hipOn or moved.gravOn or State.resolverSaved
+    if not any then return end
     if not isAlive() then return end
     local char, root, hum = State.char, State.root, State.hum
     if not char or not root or not hum then return end
-    local orig, moved = State.orig, State.moved
+    local orig = State.orig
 
     -- limite de inclinacao
     if Cfg.maxangle_override == true then
@@ -4951,6 +5065,15 @@ ApplyWorld = function()
     if not State.alive then return end
     local W = State.world
     local potato = Cfg.potato == true
+    -- universal: sem opcao de mundo ligada (e nada aplicado antes) so mantem o patch FLE
+    local anyOn = potato or Cfg.nobloom == true or Cfg.nofog == true or Cfg.noclouds == true
+        or Cfg.nograss == true or Cfg.nofoliage == true or Cfg.noparticles == true
+        or Cfg.tod == true or Cfg.fireunderwater == true
+    if not anyOn and not State.worldDirty then
+        patchFLE()
+        return
+    end
+    State.worldDirty = anyOn or nil
 
     -- post effects (bloom, color correction, sun rays, dof, blur)
     if W.effects == nil then W.effects = {} end
@@ -4969,7 +5092,23 @@ ApplyWorld = function()
         end
     end
 
-    -- nevoa
+    -- nevoa: o PD usa Atmosphere (Density) -- FogEnd legado sozinho nao limpa a nevoa
+    if W.atmo == nil then
+        W.atmo = {}
+        for _, a in ipairs(Lighting:GetChildren()) do
+            if a:IsA("Atmosphere") then W.atmo[a] = a.Density end
+        end
+    end
+    local fogOn = Cfg.nofog == true or potato
+    for a, d in pairs(W.atmo) do
+        if a.Parent then
+            if fogOn then
+                if a.Density ~= 0 then a.Density = 0 end
+            elseif a.Density ~= d then
+                a.Density = d
+            end
+        end
+    end
     if W.fogEnd == nil then W.fogEnd = Lighting.FogEnd end
     if Cfg.nofog == true then
         local v = tonumber(Cfg.fog_end) or 5000
@@ -5086,6 +5225,11 @@ local function restoreWorld()
     local W = State.world
     if not W then return end
     if W.fogEnd ~= nil and W.fogOn then pcall(function() Lighting.FogEnd = W.fogEnd end) end
+    if W.atmo then
+        for a, d in pairs(W.atmo) do
+            pcall(function() a.Density = d end)
+        end
+    end
     if W.clockTime ~= nil and W.todOn then pcall(function() Lighting.ClockTime = W.clockTime end) end
     if W.globalShadows ~= nil and W.potatoOn then pcall(function() Lighting.GlobalShadows = W.globalShadows end) end
     if W.deco ~= nil and W.deco ~= true and Terrain then
@@ -5398,10 +5542,8 @@ local function unloadVesper()
         pcall(setGameFov, State.savedFov)
         State.fovApplied = nil
     end
-    if State.resolverSaved and State.root then
-        pcall(function() State.root.CFrame = State.resolverSaved end)
-    end
     State.resolverSaved = nil
+    State.resolverOffset = 0
 
     -- springs de recuo/lean do estado da arma equipada (fora do hook o jogo nao reescreve)
     local fst = State.fpsState
@@ -5500,7 +5642,12 @@ local function startLoops()
                 State.hookTries = (State.hookTries or 0) + 1
                 pcall(installHooks)
             end
-            pcall(Runtime.refreshWorldCache)
+            if worldCacheNeeded() then
+                pcall(Runtime.refreshWorldCache)
+            elseif #State.aiCache > 0 or #State.vehCache > 0 then
+                State.aiCache = {}
+                State.vehCache = {}
+            end
             pcall(ApplyWorld)
             pcall(Runtime.updateMines)
             pcall(Runtime.updateAutoFill)
@@ -5514,11 +5661,14 @@ local function startLoops()
             task.wait(0.25)
         end
     end)
-    -- ESP + FOV circles (taxa configuravel)
+    -- ESP + FOV circles (taxa configuravel; parado em 4 Hz quando nao ha nada para desenhar)
     task.spawn(function()
         while State.alive and not State.unloaded do
             pcall(Runtime.updateEsp)
-            local interval = 1 / clamp(tonumber(Cfg.esp_refresh) or 60, 15, 144)
+            local interval = 0.25
+            if espWanted() or State.fovWasOn or State.espCount > 0 or next(State.highlights) ~= nil then
+                interval = 1 / clamp(tonumber(Cfg.esp_refresh) or 60, 15, 144)
+            end
             task.wait(interval)
         end
     end)
@@ -5527,7 +5677,9 @@ local function startLoops()
         if not State.alive or State.unloaded then return end
         State.fpsCount = (State.fpsCount or 0) + 1
         if not State.fpsTimer then State.fpsTimer = os.clock() end
-        pcall(ApplyFov)
+        if Cfg.zoom == true or Cfg.fov_changer == true or State.fovApplied ~= nil then
+            pcall(ApplyFov)
+        end
         pcall(Runtime.onRenderAimbot, dt)
     end))
 end
