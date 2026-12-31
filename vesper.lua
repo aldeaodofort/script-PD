@@ -1,7 +1,7 @@
 --[[
 ================================================================================
   VESPER  --  Project Delta  (Roblox / Luau)
-  Version 1.1.2  |  single-file build: GUI + runtime
+  Version 1.1.3  |  single-file build: GUI + runtime
   -----------------------------------------------------------------------------
   Load    : loadstring(game:HttpGet("https://raw.githubusercontent.com/aldeaodofort/script-PD/refs/heads/main/loader.lua"))()
   Unload  : Settings -> Unload   |   getgenv().VESPER:Unload()
@@ -101,7 +101,7 @@ end
 local State = {
     alive = true,
     started = os.clock(),
-    version = "1.1.2",
+    version = "1.1.3",
     char = nil,
     root = nil,
     hum = nil,
@@ -213,7 +213,8 @@ local PART_OPTIONS = {
 
 local SPEED_MODES = { "WalkSpeed", "Translate", "CFrame" }
 local RESOLVER_MODES = { "On Shot", "On Toggle" }
-local AUTOSHOT_MODES = { "Crosshair", "FOV" }
+local RESOLVER_AXES = { "Y", "X", "Z" }
+local AUTOSHOT_MODES = { "Crosshair", "Center", "FOV" }
 local SKIN_MATERIALS = { "SmoothPlastic", "Neon", "ForceField", "Glass", "Metal", "Plastic", "Granite", "Marble" }
 
 -- precos hardcoded (itens sem atributo Price confiavel)
@@ -231,7 +232,7 @@ local ItemPrices = {
 local function defaultConfig()
     return {
         -- ================= AIMBOT =================
-        aimbot = false,
+        aimbot = true,
         aimbot_speed = 10,
         aimbot_fov = 120,
         aimbot_maxdist = 500,
@@ -249,7 +250,7 @@ local function defaultConfig()
         aimbot_hsr = false,
 
         -- ================= SILENT =================
-        silent = false,
+        silent = true,
         silent_hitchance = 100,
         silent_fov = 140,
         silent_fov_circle = true,
@@ -268,104 +269,123 @@ local function defaultConfig()
         silent_sticky = true,
 
         -- ============== MANIPULATION ==============
-        resolver = false,
+        resolver = true,
         resolver_mode = "On Shot",
         resolver_amount = 12,
+        resolver_axis = "Y",
+        resolver_body = true,
+        resolver_origin = true,
         reverse_resolver = false,
         reverse_resolver_mode = "On Shot",
         reverse_resolver_amount = 12,
-        target_server_pos = false,
+        target_server_pos = true,
 
         -- ================= WEAPON =================
-        nospread = false,
-        norecoil = false,
+        nospread = true,
+        norecoil = true,
         recoil_override = false,
         recoil_amount = 1,
-        nobulletdrop = false,
-        nodrag = false,
-        nosway = false,
-        nobob = false,
-        instantlean = false,
-        antiobstruction = false,
-        autofillmags = false,
-        instantequip = false,
-        sprintwhileshoot = false,
-        ignorewater = false,
-        fireunderwater = false,
-        noweight = false,
-        firerate = false,
+        nobulletdrop = true,
+        nodrag = true,
+        nosway = true,
+        nobob = true,
+        instantlean = true,
+        antiobstruction = true,
+        autofillmags = true,
+        instantequip = true,
+        sprintwhileshoot = true,
+        ignorewater = true,
+        fireunderwater = true,
+        noweight = true,
+        firerate = true,
         firerate_delay = 0.05,
         multibullet = 1,
-        nobolt = false,
-        instanade = false,
-        forcefiremode = false,
-        removeaimrestrictions = false,
-        instantreload = false,
-        instanthit = false,
-        hitoverride = false,
-        hitlogs = false,
-        hittracers = false,
+        nobolt = true,
+        instanade = true,
+        forcefiremode = true,
+        removeaimrestrictions = true,
+        instantreload = true,
+        instanthit = true,
+        hitoverride = true,
+        hitlogs = true,
+        hittracers = true,
         skinchanger = false,
         skin_color = { r = 0.55, g = 0.36, b = 0.96 },
         skin_material = "SmoothPlastic",
 
-        -- ================ AUTO SHOT ===============
-        autoshot = false,
-        autoshot_mode = "Crosshair",
-        autoshot_delay = 0.02,
-        autoshot_maxdist = 300,
+        -- ================ AUTO SHOT (TRIGGERBOT) ==
+        autoshot = true,
+        autoshot_mode = "Center",
+        autoshot_delay = 0.15,
+        autoshot_maxdist = 500,
         autoshot_vischeck = true,
+        autoshot_players = true,
+        autoshot_ai = true,
 
         -- ================ MOVEMENT ================
-        speed = false,
+        speed = true,
         speed_val = 60,
         speed_mode = "WalkSpeed",
-        jump_override = false,
+        jump_override = true,
         jump_val = 50,
-        bhop = false,
-        omnisprint = false,
-        nofall = false,
-        nofracture = false,
-        spiderman = false,
-        antidrown = false,
+        bhop = true,
+        omnisprint = true,
+        nofall = true,
+        nofracture = true,
+        spiderman = true,
+        antidrown = true,
         gravity_override = false,
         gravity_val = 196.2,
         hipheight_override = false,
         hipheight_val = 2,
-        maxangle_override = false,
+        maxangle_override = true,
         maxangle_val = 89,
 
         -- ================ VISUALS =================
-        esp_players = false,
+        esp_players = true,
         esp_p_box = true,
         esp_p_name = true,
         esp_p_dist = true,
         esp_p_health = true,
         esp_p_healthbar = true,
-        esp_p_kda = false,
-        esp_p_uac = false,
-        esp_p_highlight = false,
+        esp_p_kda = true,
+        esp_p_uac = true,
+        esp_p_highlight = true,
         esp_p_maxdist = 800,
 
-        esp_ai = false,
+        esp_ai = true,
         esp_ai_box = true,
         esp_ai_name = true,
         esp_ai_dist = true,
         esp_ai_health = true,
         esp_ai_healthbar = true,
-        esp_ai_highlight = false,
+        esp_ai_highlight = true,
         esp_ai_maxdist = 500,
 
-        esp_vehicles = false,
+        esp_vehicles = true,
         esp_v_name = true,
         esp_v_dist = true,
         esp_v_maxdist = 600,
 
-        esp_corpses = false,
+        esp_corpses = true,
         esp_corpses_maxdist = 150,
-        esp_containers = false,
+        esp_containers = true,
         esp_containers_maxdist = 150,
-        esp_exits = false,
+        esp_exits = true,
+
+        esp_loot = true,
+        esp_loot_name = true,
+        esp_loot_dist = true,
+        esp_loot_price = true,
+        esp_loot_dropped = true,
+        esp_loot_maxdist = 400,
+
+        esp_keys = true,
+        esp_keys_dropped = true,
+        esp_keys_doors = true,
+        esp_keys_name = true,
+        esp_keys_dist = true,
+        esp_keys_maxdist = 400,
 
         esp_refresh = 60,
         esp_textsize = 13,
@@ -386,13 +406,16 @@ local function defaultConfig()
         col_corpse = { r = 0.65, g = 0.65, b = 0.72 },
         col_container = { r = 0.98, g = 0.75, b = 0.14 },
         col_exit = { r = 0.20, g = 0.83, b = 0.60 },
+        col_loot = { r = 0.98, g = 0.75, b = 0.14 },
+        col_key = { r = 0.38, g = 0.65, b = 0.98 },
+        col_keydoor = { r = 0.72, g = 0.55, b = 0.98 },
 
         -- ================= CAMERA =================
-        thirdperson = false,
+        thirdperson = true,
         thirdperson_dist = 8,
-        fov_changer = false,
+        fov_changer = true,
         fov_val = 100,
-        zoom = false,
+        zoom = true,
         zoom_val = 30,
         vm_offset = false,
         vm_x = 0,
@@ -400,36 +423,39 @@ local function defaultConfig()
         vm_z = 0,
 
         -- ================= WORLD ==================
-        nofog = false,
+        nofog = true,
+        fog_override = false,
+        fog_density = 0.3,
+        fog_start = 0,
         fog_end = 5000,
-        nograss = false,
-        noclouds = false,
-        nobloom = false,
-        nofoliage = false,
-        noparticles = false,
+        nograss = true,
+        noclouds = true,
+        nobloom = true,
+        nofoliage = true,
+        noparticles = true,
         tod = false,
         tod_val = 14,
         potato = false,
 
         -- ============== LOOT / MISC ===============
-        hoverloot = false,
-        autoloot = false,
+        hoverloot = true,
+        autoloot = true,
         autoloot_price = 1000,
         autoloot_types = {
             Price = true, Barter = true, Keys = true, Weapons = true,
             Attachments = false, Ammo = true, Food = false, Clothing = false,
         },
 
-        mine_manip = false,
-        mine_highlight = false,
+        mine_manip = true,
+        mine_highlight = true,
         mine_remove = false,
 
         -- ================== UI ====================
         watermark = true,
         keybind_list = true,
-        accent = { r = 0.145, g = 0.549, b = 0.718 },
+        accent = { r = 0.22, g = 0.42, b = 0.95 },
         accent_preset = "Blue",
-        theme_mode = "Dark",
+        theme_mode = "Light",
         ui_scale = 1,
         notify_hits = true,
 
@@ -649,6 +675,9 @@ local function getItemPrice(name)
         if props then
             local price = props:GetAttribute("Price")
             if price then return price end
+            local itemType = props:GetAttribute("ItemType")
+            if itemType == "Key" then return 10000 end
+            if itemType == "Keycard" then return 50000 end
         end
     end
     return 0
@@ -727,6 +756,8 @@ local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
 
 local PAL_DARK = {
     window = rgb(17, 18, 21),      -- #111215
+    sidebar = rgb(17, 18, 21),
+    panel = rgb(20, 21, 24),
     card = rgb(20, 21, 24),        -- #141518
     over = rgb(22, 22, 25),        -- hover de nav / item ativo
     track = rgb(25, 24, 29),       -- rails, fields, switch off
@@ -755,55 +786,68 @@ local PAL_DARK = {
     grip = rgb(255, 255, 255),     -- centro do grip do slider
     onText = rgb(255, 255, 255),   -- texto sobre placa accent
     shadow = rgb(0, 0, 0),
+    slate = rgb(77, 82, 97),
+    blue = rgb(56, 107, 242),
+    swOff = rgb(58, 56, 68),
+    swThumb = rgb(255, 255, 255),
 }
 
+-- paleta clara do Reztools: janela/sidebar shell, painel de conteudo panel,
+-- cards/paper brancos, wash de hover, slate no switch ligado e azul #386BF2.
 local PAL_LIGHT = {
-    window = rgb(236, 239, 243),
-    card = rgb(255, 255, 255),
-    over = rgb(243, 245, 248),
-    track = rgb(238, 241, 246),
-    line = rgb(230, 233, 239),
-    outline = rgb(214, 219, 227),
-    well = rgb(228, 232, 238),
-    list = rgb(255, 255, 255),
-    tiles = rgb(233, 236, 241),
-    text = rgb(20, 22, 27),
-    note = rgb(116, 123, 136),
-    hint = rgb(124, 131, 144),
-    rest = rgb(96, 103, 116),
-    option = rgb(52, 57, 66),
-    entry = rgb(108, 115, 128),
-    icon = rgb(114, 121, 134),
-    info = rgb(140, 147, 158),
-    ring = rgb(203, 209, 220),
-    dot = rgb(168, 175, 187),
-    hover = rgb(238, 241, 246),
+    window = rgb(227, 227, 227),   -- shell (moldura da janela)
+    sidebar = rgb(227, 227, 227),  -- shell (sidebar)
+    panel = rgb(240, 240, 240),    -- panel (area de conteudo)
+    card = rgb(254, 254, 254),     -- paper (cards)
+    over = rgb(238, 238, 238),     -- wash (hover de nav)
+    track = rgb(238, 238, 238),    -- wash (rails/campos)
+    line = rgb(232, 232, 232),
+    outline = rgb(214, 214, 214),
+    well = rgb(238, 238, 238),
+    list = rgb(254, 254, 254),     -- popup paper
+    tiles = rgb(240, 240, 240),
+    text = rgb(27, 27, 29),        -- ink
+    note = rgb(82, 83, 89),        -- muted
+    hint = rgb(122, 124, 130),
+    rest = rgb(82, 83, 89),
+    option = rgb(40, 41, 45),
+    entry = rgb(82, 83, 89),
+    icon = rgb(122, 124, 130),
+    info = rgb(142, 144, 152),
+    ring = rgb(227, 227, 227),
+    dot = rgb(180, 182, 188),
+    hover = rgb(238, 238, 238),
     danger = rgb(220, 38, 38),
     dangerBg = rgb(254, 242, 242),
     dangerLine = rgb(250, 200, 200),
     dangerText = rgb(185, 28, 28),
-    success = rgb(5, 150, 105),
+    success = rgb(27, 163, 118),
     warn = rgb(180, 83, 9),
     grip = rgb(255, 255, 255),
     onText = rgb(255, 255, 255),
     shadow = rgb(20, 22, 27),
+    slate = rgb(77, 82, 97),
+    blue = rgb(56, 107, 242),
+    swOff = rgb(218, 218, 218),
+    swThumb = rgb(254, 254, 254),
 }
 
--- presets de accent do Restools (framework/theme.cpp AccentOf): {left, mid, right, ring}
+-- presets de accent: Blue = azul do Reztools (#386BF2); os demais seguem a
+-- mesma estrutura {left, mid, right, ring}
 local ACCENTS = {
-    Blue   = { rgb(25, 88, 134),  rgb(37, 140, 183),  rgb(31, 187, 224),  rgb(41, 187, 220) },
+    Blue   = { rgb(50, 76, 195),  rgb(56, 107, 242),  rgb(80, 130, 255),  rgb(56, 107, 242) },
     Violet = { rgb(70, 21, 137),  rgb(130, 50, 196),  rgb(180, 66, 249),  rgb(176, 71, 239) },
     Red    = { rgb(105, 34, 44),  rgb(166, 58, 74),   rgb(221, 64, 90),   rgb(223, 64, 96) },
     Slate  = { rgb(74, 81, 96),   rgb(115, 125, 142), rgb(152, 164, 184), rgb(196, 206, 221) },
     Dark   = { rgb(84, 23, 162),  rgb(120, 54, 203),  rgb(144, 68, 236),  rgb(148, 70, 233) },
 }
 local ACCENT_PRESET_OPTIONS = { "Blue", "Violet", "Red", "Slate", "Dark", "Custom" }
-local THEME_MODE_OPTIONS = { "Dark", "Light" }
+local THEME_MODE_OPTIONS = { "Light", "Dark" }
 
 -- Theme e a paleta ativa. Fora da UI: Theme.text, Theme.accent, Theme.success,
 -- Theme.danger, Theme.warn (notificacoes, hit marker, ESP fallback).
 local Theme = {
-    MODE = "Dark",
+    MODE = "Light",
     aL = ACCENTS.Blue[1], aM = ACCENTS.Blue[2], aR = ACCENTS.Blue[3],
     accent = ACCENTS.Blue[4],
     accentDark = ACCENTS.Blue[4],
@@ -814,8 +858,8 @@ local function copyPalette(pal)
     for k, v in pairs(pal) do Theme[k] = v end
     -- aliases legados mantidos para o resto do arquivo
     Theme.bg = Theme.window
-    Theme.sidebar = Theme.window
-    Theme.panel = Theme.card
+    Theme.sidebar = pal.sidebar or Theme.window
+    Theme.panel = pal.panel or Theme.card
     Theme.panel2 = Theme.track
     Theme.panel3 = Theme.tiles
     Theme.border = Theme.outline
@@ -824,7 +868,7 @@ local function copyPalette(pal)
     Theme.muted = Theme.info
     Theme.key = Theme.text
 end
-copyPalette(PAL_DARK)
+copyPalette(PAL_LIGHT)
 
 
 local UI = {
@@ -1211,10 +1255,10 @@ function UI:Init()
     local sidebar = new("Frame", {
         Name = "Sidebar",
         Size = UDim2.new(0, SBW, 1, 0),
-        BackgroundColor3 = Theme.window,
+        BackgroundColor3 = Theme.sidebar,
         BorderSizePixel = 0,
     }, self.Window)
-    sk(sidebar, "BackgroundColor3", "window")
+    sk(sidebar, "BackgroundColor3", "sidebar")
 
     local logoArea = new("Frame", { Name = "LogoArea", Size = UDim2.new(1, 0, 0, 68), BackgroundTransparency = 1, Active = true }, sidebar)
     local glyph = new("Frame", {
@@ -1400,13 +1444,16 @@ function UI:Init()
     makeChevron(userCard, UDim2.new(1, -26, 0.5, -5), "hint", "right")
 
 
-    -- content
+    -- content (painel interno estilo Reztools: moldura shell, painel panel)
     local content = new("Frame", {
         Name = "Content",
-        Size = UDim2.new(1, -SBW, 1, 0),
-        Position = UDim2.new(0, SBW, 0, 0),
-        BackgroundTransparency = 1,
+        Size = UDim2.new(1, -SBW - 8, 1, -10),
+        Position = UDim2.new(0, SBW + 4, 0, 5),
+        BackgroundColor3 = Theme.panel,
+        BorderSizePixel = 0,
     }, self.Window)
+    corner(content, 12)
+    sk(content, "BackgroundColor3", "panel")
 
     local header = new("Frame", { Name = "TopBar", Size = UDim2.new(1, 0, 0, HEADER_H), BackgroundTransparency = 1, Active = true }, content)
     self.TabTitle = sk(label(header, {
@@ -1720,7 +1767,11 @@ function UI:Tab(name, subtitle)
         self:SelectTab(tab)
     end)
     tbtn.MouseEnter:Connect(function()
-        if self.Current ~= tab then tbtn.BackgroundTransparency = 0.45 end
+        if self.Current ~= tab then
+            -- hover do Reztools: bloco wash atras do item (item ativo = paper)
+            tbtn.BackgroundColor3 = Theme.over
+            tbtn.BackgroundTransparency = 0
+        end
     end)
     tbtn.MouseLeave:Connect(function()
         if self.Current ~= tab then tbtn.BackgroundTransparency = 1 end
@@ -1734,7 +1785,7 @@ function UI:SelectTab(tab)
     for _, t in ipairs(self.TabOrder) do
         local active = (t == tab)
         t.Page.Visible = active
-        t.Button.BackgroundColor3 = Theme.over
+        t.Button.BackgroundColor3 = active and Theme.card or Theme.over
         t.Button.BackgroundTransparency = active and 0 or 1
         t.Text.TextColor3 = active and Theme.text or Theme.rest
         if t.IconPaint then t.IconPaint(active and Theme.text or Theme.rest) end
@@ -1843,60 +1894,39 @@ function UI:AddToggle(sec, name, flag, opts)
     }), "TextColor3", "text")
     self:AttachTooltip(row, opts.tooltip)
 
-    -- RoundSwitch: disco (track), anel accent quando ligado, dot central quando desligado
+    -- switch do Reztools: track 32x19, thumb 15px desliza 9.5 -> 22.5, on = slate
     local hit = btn(row, { Size = UDim2.new(1, 0, 1, 0), Text = "", ZIndex = 1 })
     local sw = btn(row, {
         Name = "Switch",
-        Size = UDim2.fromOffset(34, 34),
+        Size = UDim2.fromOffset(32, 19),
         AnchorPoint = Vector2.new(1, 0.5),
-        Position = UDim2.new(1, -10, 0.5, 0),
+        Position = UDim2.new(1, -12, 0.5, 0),
+        BackgroundColor3 = Theme.swOff,
+        BorderSizePixel = 0,
         Text = "",
         ZIndex = 3,
     })
-    local disc = new("Frame", {
-        Size = UDim2.fromOffset(24, 24),
+    corner(sw, 10)
+    local thumb = new("Frame", {
+        Size = UDim2.fromOffset(15, 15),
         AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(0.5, 0, 0.5, 0),
-        BackgroundColor3 = Theme.track,
+        Position = UDim2.new(0, 9.5, 0.5, 0),
+        BackgroundColor3 = Theme.swThumb,
         BorderSizePixel = 0,
         ZIndex = 4,
     }, sw)
-    corner(disc, UDim.new(1, 0))
-    local ring = new("Frame", {
-        Size = UDim2.fromOffset(24, 24),
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(0.5, 0, 0.5, 0),
-        BackgroundTransparency = 1,
-        BorderSizePixel = 0,
-        ZIndex = 5,
-    }, sw)
-    corner(ring, UDim.new(1, 0))
-    local ringStroke = stroke(ring, Theme.accent, 3.4, 1)
-    local dot = new("Frame", {
-        Size = UDim2.fromOffset(6, 6),
-        AnchorPoint = Vector2.new(0.5, 0.5),
-        Position = UDim2.new(0.5, 0, 0.5, 0),
-        BackgroundColor3 = Theme.dot,
-        BorderSizePixel = 0,
-        ZIndex = 6,
-    }, sw)
-    corner(dot, UDim.new(1, 0))
+    corner(thumb, UDim.new(1, 0))
 
     local function paint(animate)
-        local on = Cfg[flag] == true
-        local discCol = on and mix(Theme.track, Theme.accent, 0.16) or Theme.track
-        ringStroke.Color = Theme.accent
-        dot.BackgroundColor3 = Theme.dot
+        local isOn = Cfg[flag] == true
+        local bg = isOn and Theme.slate or Theme.swOff
+        local pos = isOn and UDim2.new(0, 22.5, 0.5, 0) or UDim2.new(0, 9.5, 0.5, 0)
         if animate then
-            TweenService:Create(disc, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundColor3 = discCol }):Play()
-            TweenService:Create(ring, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = on and UDim2.fromOffset(24, 24) or UDim2.fromOffset(15, 15) }):Play()
-            TweenService:Create(ringStroke, TweenInfo.new(0.14), { Transparency = on and 0 or 1 }):Play()
-            TweenService:Create(dot, TweenInfo.new(0.14), { Transparency = on and 1 or 0 }):Play()
+            TweenService:Create(sw, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { BackgroundColor3 = bg }):Play()
+            TweenService:Create(thumb, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = pos }):Play()
         else
-            disc.BackgroundColor3 = discCol
-            ring.Size = on and UDim2.fromOffset(24, 24) or UDim2.fromOffset(15, 15)
-            ringStroke.Transparency = on and 0 or 1
-            dot.BackgroundTransparency = on and 1 or 0
+            sw.BackgroundColor3 = bg
+            thumb.Position = pos
         end
     end
     paint(false)
@@ -1982,6 +2012,34 @@ function UI:AddSlider(sec, name, flag, opts)
     sk(grip, "BackgroundColor3", "grip")
     skStroke(stroke(grip, Theme.accent, 2), "accent")
 
+    -- ruler do Reztools: 41 ticks abaixo do rail, tick maior acompanhando o valor
+    local ticks = new("Frame", {
+        Size = UDim2.new(1, -24, 0, 6),
+        Position = UDim2.new(0, 12, 0, 46),
+        BackgroundTransparency = 1,
+        ZIndex = 2,
+    }, row)
+    for i = 0, 40 do
+        local tk = new("Frame", {
+            Size = UDim2.new(0, 1, 0, (i % 5 == 0) and 5 or 3),
+            Position = UDim2.new(i / 40, 0, 1, 0),
+            AnchorPoint = Vector2.new(0.5, 1),
+            BackgroundColor3 = Theme.ring,
+            BorderSizePixel = 0,
+            ZIndex = 2,
+        }, ticks)
+        table.insert(self.StaticAccent, function() tk.BackgroundColor3 = Theme.ring end)
+    end
+    local tickVal = new("Frame", {
+        Size = UDim2.fromOffset(2, 6),
+        AnchorPoint = Vector2.new(0.5, 1),
+        Position = UDim2.new(0, 0, 1, 0),
+        BackgroundColor3 = Theme.accent,
+        BorderSizePixel = 0,
+        ZIndex = 3,
+    }, ticks)
+    table.insert(self.StaticAccent, function() tickVal.BackgroundColor3 = Theme.accent end)
+
     local function paint()
         local v = Cfg[flag]
         if type(v) ~= "number" then v = min end
@@ -1989,6 +2047,7 @@ function UI:AddSlider(sec, name, flag, opts)
         local frac = (max > min) and clamp((v - min) / (max - min), 0, 1) or 0
         fill.Size = UDim2.new(frac, 0, 1, 0)
         grip.Position = UDim2.new(frac, 0, 0.5, 0)
+        tickVal.Position = UDim2.new(frac, 0, 1, 0)
         local shown = round(v, decimals)
         if decimals == 0 then shown = math.floor(shown + 0.5) end
         val.Text = tostring(shown) .. suffix
@@ -3025,6 +3084,9 @@ function UI:BuildCombatTabs()
     self:AddToggle(s, "Resolver", "resolver", { keybind = true, tooltip = "Offsets your origin while shooting to beat desync/position checks." })
     self:AddDropdown(s, "Resolver Mode", "resolver_mode", { options = RESOLVER_MODES, tooltip = "On Shot: only while holding mouse1. On Toggle: while the keybind is active." })
     self:AddSlider(s, "Resolver Amount", "resolver_amount", { min = 0, max = 15, step = 0.1, decimals = 1, suffix = "m" })
+    self:AddDropdown(s, "Resolver Axis", "resolver_axis", { options = RESOLVER_AXES, tooltip = "Axis used by the resolver offset (Y = vertical, like the rathack)." })
+    self:AddToggle(s, "Resolver Body", "resolver_body", { tooltip = "Pins your character at the saved position + offset while resolving." })
+    self:AddToggle(s, "Resolver Origin", "resolver_origin", { tooltip = "Offsets the bullet origin on the resolver axis." })
     self:AddToggle(s, "Reverse Resolver", "reverse_resolver", { keybind = true, tooltip = "Same as Resolver but offsets upward." })
     self:AddDropdown(s, "Reverse Mode", "reverse_resolver_mode", { options = RESOLVER_MODES })
     self:AddSlider(s, "Reverse Amount", "reverse_resolver_amount", { min = 0, max = 15, step = 0.1, decimals = 1, suffix = "m" })
@@ -3153,6 +3215,23 @@ function UI:BuildWorldTabs()
     self:AddColor(s, "Container Color", "col_container")
     self:AddColor(s, "Exit Color", "col_exit")
 
+    s = self:Section(visTab, "Loot & Keys", "Right")
+    self:AddToggle(s, "Loot ESP", "esp_loot", { tooltip = "Shows items dropped on the ground (Workspace.DroppedItems)." })
+    self:AddToggle(s, "Loot Name", "esp_loot_name")
+    self:AddToggle(s, "Loot Distance", "esp_loot_dist")
+    self:AddToggle(s, "Loot Price", "esp_loot_price", { tooltip = "Appends the item price to the distance line." })
+    self:AddToggle(s, "Loot Dropped By", "esp_loot_dropped", { tooltip = "Appends the DroppedBy attribute (player who dropped it)." })
+    self:AddSlider(s, "Loot Max Distance", "esp_loot_maxdist", { min = 10, max = 3000, step = 10, suffix = "m" })
+    self:AddColor(s, "Loot Color", "col_loot")
+    self:AddToggle(s, "Keys ESP", "esp_keys", { tooltip = "Shows dropped keys and keycard items." })
+    self:AddToggle(s, "Dropped Keys", "esp_keys_dropped")
+    self:AddToggle(s, "Key Doors", "esp_keys_doors", { tooltip = "Shows doors that require a key (Model attribute KeyDoor)." })
+    self:AddToggle(s, "Key Name", "esp_keys_name")
+    self:AddToggle(s, "Key Distance", "esp_keys_dist")
+    self:AddSlider(s, "Keys Max Distance", "esp_keys_maxdist", { min = 10, max = 3000, step = 10, suffix = "m" })
+    self:AddColor(s, "Key Color", "col_key")
+    self:AddColor(s, "Key Door Color", "col_keydoor")
+
     s = self:Section(visTab, "General", "Right")
     self:AddColor(s, "Highlight Color", "col_highlight")
     self:AddSlider(s, "Refresh Rate", "esp_refresh", { min = 15, max = 144, step = 1, suffix = " fps" })
@@ -3183,10 +3262,37 @@ function UI:BuildWorldTabs()
     s = self:Section(worldTab, "Atmosphere", "Left")
     self:AddToggle(s, "No Fog", "nofog")
     self:AddSlider(s, "Fog End", "fog_end", { min = 100, max = 20000, step = 100, suffix = " studs" })
+    self:AddToggle(s, "Fog Override", "fog_override", { tooltip = "Overrides Atmosphere.Density with a custom value (No Fog takes priority)." })
+    self:AddSlider(s, "Fog Density", "fog_density", { min = 0, max = 1, step = 0.01, decimals = 2 })
+    self:AddSlider(s, "Fog Start", "fog_start", { min = 0, max = 500, step = 5, suffix = " studs" })
     self:AddToggle(s, "No Clouds", "noclouds")
     self:AddToggle(s, "No Bloom", "nobloom")
     self:AddToggle(s, "Time of Day", "tod")
     self:AddSlider(s, "Clock Time", "tod_val", { min = 0, max = 24, step = 0.5, decimals = 1, suffix = "h" })
+    self:AddButton(s, "Time: Dawn 06:00", function()
+        Cfg.tod = true
+        Cfg.tod_val = 6
+        if ApplyWorld then ApplyWorld() end
+        self:RefreshAll()
+    end)
+    self:AddButton(s, "Time: Noon 12:00", function()
+        Cfg.tod = true
+        Cfg.tod_val = 12
+        if ApplyWorld then ApplyWorld() end
+        self:RefreshAll()
+    end)
+    self:AddButton(s, "Time: Dusk 18:00", function()
+        Cfg.tod = true
+        Cfg.tod_val = 18
+        if ApplyWorld then ApplyWorld() end
+        self:RefreshAll()
+    end)
+    self:AddButton(s, "Time: Night 00:00", function()
+        Cfg.tod = true
+        Cfg.tod_val = 0
+        if ApplyWorld then ApplyWorld() end
+        self:RefreshAll()
+    end)
 
     s = self:Section(worldTab, "Performance", "Left")
     self:AddToggle(s, "No Grass", "nograss")
@@ -3216,9 +3322,11 @@ function UI:BuildWorldTabs()
     end, { danger = true })
 
     s = self:Section(lootTab, "Auto Shot", "Right")
-    self:AddToggle(s, "Auto Shot", "autoshot", { keybind = true, tooltip = "Fires when a target is under the crosshair or inside the silent FOV." })
-    self:AddDropdown(s, "Mode", "autoshot_mode", { options = AUTOSHOT_MODES })
-    self:AddSlider(s, "Delay", "autoshot_delay", { min = 0, max = 0.5, step = 0.01, decimals = 2, suffix = "s" })
+    self:AddToggle(s, "Auto Shot", "autoshot", { keybind = true, tooltip = "Triggerbot: fires when a valid target is under the crosshair, at the screen center or the silent target." })
+    self:AddDropdown(s, "Mode", "autoshot_mode", { options = AUTOSHOT_MODES, tooltip = "Crosshair = mouse pointer. Center = screen center raycast. FOV = silent aim target." })
+    self:AddToggle(s, "Target Players", "autoshot_players")
+    self:AddToggle(s, "Target AI", "autoshot_ai")
+    self:AddSlider(s, "Delay", "autoshot_delay", { min = 0, max = 0.5, step = 0.01, decimals = 2, suffix = "s", tooltip = "How long the trigger stays held per shot (and the minimum time between shots)." })
     self:AddSlider(s, "Max Distance", "autoshot_maxdist", { min = 10, max = 1000, step = 10, suffix = "m" })
     self:AddToggle(s, "Wall Check", "autoshot_vischeck")
 
@@ -3300,6 +3408,14 @@ end
 --==============================================================================
 -- 17.1 RESOLVER (deslocamento de origem / posicao local)
 --==============================================================================
+-- vetor do eixo escolhido para o resolver (Y = vertical, como o rathack)
+local function resolverAxisVec(amount)
+    local axis = Cfg.resolver_axis or "Y"
+    if axis == "X" then return Vector3.new(amount, 0, 0) end
+    if axis == "Z" then return Vector3.new(0, 0, amount) end
+    return Vector3.new(0, amount, 0)
+end
+
 -- (ativo, amount para a ORIGEM do disparo) -- espelha o rathack: resolver
 -- positivo joga a origem para baixo; reverse joga para cima
 resolverState = function()
@@ -3315,9 +3431,10 @@ resolverState = function()
     return false, 0
 end
 
--- (ativo, amount para o CORPO) -- "On Toggle" mantem o root deslocado o tempo
--- todo; "On Shot" so enquanto o botao de tiro esta pressionado
+-- (ativo, amount para o CORPO) -- "On Toggle" mantem o root fixo no ponto
+-- salvo + offset; "On Shot" so enquanto o botao de tiro esta pressionado
 local function resolverBodyState()
+    if Cfg.resolver_body ~= true then return false, 0 end
     local isRev = on("reverse_resolver")
     if isRev or on("resolver") then
         local amount = tonumber(isRev and Cfg.reverse_resolver_amount or Cfg.resolver_amount) or 0
@@ -3331,27 +3448,32 @@ local function resolverBodyState()
     return false, 0
 end
 
--- desloca o root em Y relativo a posicao ATUAL -- sem travar em CFrame salvo
--- (travar congelava o personagem: nao dava para andar com o resolver ligado).
--- State.resolverOffset guarda o deslocamento ja aplicado: so escreve o CFrame
--- quando o valor muda, entao nao acumula offset (nao voa) nem briga com o physics.
+-- espelha o rathack (L8910-8990/L8181-8210): salva o CFrame do root ao ativar,
+-- re-fixa em SavedPos + offset no eixo escolhido a cada tick e restaura o
+-- SavedPos quando desliga. On Shot solta no release do mouse1.
 local function applyResolver()
     local active, amount = resolverBodyState()
     local root = State.root
-    if active and root then
+    if not root then return end
+    if active then
         if not State.resolverSaved then
             State.resolverSaved = true
+            State.resolverSavedCF = root.CFrame
+            State.resolverOffset = 0
             local hum = State.hum
             if hum then pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false) end) end
         end
-        local delta = amount - (State.resolverOffset or 0)
-        if math.abs(delta) > 0.001 then
-            root.CFrame = root.CFrame + Vector3.new(0, delta, 0)
+        local saved = State.resolverSavedCF
+        if saved then
+            root.CFrame = saved + resolverAxisVec(amount)
             State.resolverOffset = amount
         end
     elseif State.resolverSaved then
+        local saved = State.resolverSavedCF
         State.resolverSaved = nil
+        State.resolverSavedCF = nil
         State.resolverOffset = 0
+        if saved and root.Parent then pcall(function() root.CFrame = saved end) end
         local hum = State.hum
         if hum then pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true) end) end
     end
@@ -3438,9 +3560,29 @@ local LOOT_TYPE_SETS = {
     Clothing = { Clothing = true, Visor = true, HelmetMask = true },
 }
 
+-- o GenerateItem pendura o Inventory dentro do ObjectValue do container
+-- (Collectable: objectValue:FindFirstChild("Inventory")), entao procura tanto
+-- direto no modelo quanto no ObjectValue/descendentes antes de desistir
+local function resolveContainerInventory(container)
+    if not container then return nil end
+    local inv = container:FindFirstChild("Inventory")
+    if inv then return inv end
+    local ov = container:FindFirstChildOfClass("ObjectValue")
+    if ov then
+        inv = ov:FindFirstChild("Inventory")
+        if inv then return inv end
+    end
+    for _, d in ipairs(container:GetDescendants()) do
+        if d.Name == "Inventory" and (d:IsA("Folder") or d:IsA("Configuration")) then
+            return d
+        end
+    end
+    return nil
+end
+
 autoLootContainer = function(container)
     if not container or not container.Parent then return end
-    local inv = container:FindFirstChild("Inventory")
+    local inv = resolveContainerInventory(container)
     if not inv then return end
     local itemsList = ReplicatedStorage:FindFirstChild("ItemsList")
     local remotes = ReplicatedStorage:FindFirstChild("Remotes")
@@ -3472,6 +3614,7 @@ autoLootContainer = function(container)
                 valid = true
             end
             if valid then
+                -- QuickMove(slot, inventory) como o rathack (L8773)
                 local slot = v:GetAttribute("Slot")
                 if slot then
                     pcall(function() quickMove:FireServer(slot, inv) end)
@@ -3617,8 +3760,8 @@ local function hookCreateBullet(self, ...)
     local Origin = Camera.CFrame.Position
 
     local resActive, resAmount = resolverState()
-    if resActive then
-        Origin = Origin - Vector3.new(0, resAmount, 0)
+    if resActive and Cfg.resolver_origin == true then
+        Origin = Origin - resolverAxisVec(resAmount)
     end
 
     if on("silent") then
@@ -3676,6 +3819,20 @@ local function hookUpdateClient(...)
     local st = args[1]
     if type(st) == "table" and State.alive then
         State.fpsState = st
+        -- triggerbot: o FPS:updateClient (L2668-2676) so chama useTypes quando
+        -- self.MouseHeld esta true; segurar aqui reproduz o clique real sem
+        -- depender de mouse1press (ausente no executor)
+        local holdUntil = State.autoShotHoldUntil or 0
+        if os.clock() < holdUntil then
+            if st.MouseHeld ~= true then st.MouseHeld = true end
+            State.autoShotHeld = true
+        elseif State.autoShotHeld then
+            State.autoShotHeld = false
+            -- nao solta se o jogador esta segurando o mouse de verdade
+            if st.MouseHeld == true and not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+                st.MouseHeld = false
+            end
+        end
         local tracks = st.clientAnimationTracks
         if type(tracks) == "table" then
             if onC("instantequip") and tracks.Equip then
@@ -3931,6 +4088,20 @@ local function refreshWorldCache()
     end
     State.aiCache = ai
     State.vehCache = veh
+
+    -- portas de chave: Models com atributo KeyDoor (pd_InteractionFunctions L1975;
+    -- o valor do atributo e o nome do item-chave que abre a porta)
+    if Cfg.esp_keys_doors == true then
+        local doors = {}
+        for _, d in ipairs(Workspace:GetDescendants()) do
+            if d:IsA("Model") and d:GetAttribute("KeyDoor") then
+                table.insert(doors, d)
+            end
+        end
+        State.keyDoors = doors
+    elseif State.keyDoors and #State.keyDoors > 0 then
+        State.keyDoors = {}
+    end
 end
 
 -- candidatos vivos dentro do alcance maximo (metros)
@@ -4111,6 +4282,71 @@ State.containers = State.containers or {}
 State.mineHL = {}
 State.skinCache = {}
 State.espCount = 0
+State.keyDoors = State.keyDoors or {}
+
+local function findLootPosition(inst)
+    if not inst then return nil end
+    if inst:IsA("BasePart") then return inst end
+    local part = inst.PrimaryPart or inst:FindFirstChild("HumanoidRootPart") or inst:FindFirstChild("Head")
+    if part and part:IsA("BasePart") then return part end
+    return inst:FindFirstChildWhichIsA("BasePart", true)
+end
+
+local function formatMoney(n)
+    n = math.floor(tonumber(n) or 0)
+    if n <= 0 then return "0" end
+    local s = tostring(n):reverse():gsub("(%d%d%d)", "%1,"):reverse()
+    return (s:gsub("^,", ""))
+end
+
+-- le um item de Workspace.DroppedItems: ObjectValue (ItemProperties) + atributos
+-- Amount / DroppedBy (mesma leitura do UiTypes.Collectable, pd_InteractionFunctions L983-1010)
+local function readDroppedItem(c)
+    local ok, res = pcall(function()
+        local ov = c:FindFirstChildOfClass("ObjectValue")
+        if not ov then ov = c:FindFirstChildWhichIsA("ObjectValue", true) end
+        local props
+        if ov then
+            props = ov:FindFirstChild("ItemProperties")
+            if not props then
+                local v = ov.Value
+                if v then props = v:FindFirstChild("ItemProperties") end
+            end
+        end
+        if not props then props = c:FindFirstChild("ItemProperties") end
+        if not props then return nil end
+        local callSign = props:GetAttribute("CallSign") or c.Name
+        local itemType = props:GetAttribute("ItemType")
+        local slotType = props:GetAttribute("SlotType")
+        local stack = props:GetAttribute("StackSize")
+        local amount = ov and ov:GetAttribute("Amount") or nil
+        local amountN = tonumber(amount)
+        if stack and amountN and amountN > 1 then
+            callSign = callSign .. " x" .. tostring(math.floor(amountN))
+        end
+        local itemName = (ov and ov.Name) or (props.Parent and props.Parent.Name) or c.Name
+        local price = getItemPrice(itemName)
+        if price == 0 then
+            local p = props:GetAttribute("Price")
+            if type(p) == "number" then price = p end
+        end
+        price = tonumber(price) or 0
+        if stack and amountN and amountN > 1 then price = price * math.floor(amountN) end
+        local droppedBy = c:GetAttribute("DroppedBy") or (ov and ov:GetAttribute("DroppedBy")) or nil
+        local low = string.lower(tostring(callSign)) .. " " .. string.lower(c.Name)
+        return {
+            callSign = tostring(callSign),
+            itemType = itemType,
+            slotType = slotType,
+            price = price,
+            droppedBy = droppedBy,
+            isKey = itemType == "Key" or itemType == "Keycard"
+                or string.find(low, "key", 1, true) ~= nil,
+        }
+    end)
+    if ok then return res end
+    return nil
+end
 
 local function espSlot(i)
     local s = State.esp[i]
@@ -4452,6 +4688,84 @@ Runtime.updateEsp = function()
         end
     end
 
+    -- loot dropado (Workspace.DroppedItems sem Humanoid) + chaves dropadas
+    local dropped = Workspace:FindFirstChild("DroppedItems")
+    if dropped then
+        local wantLoot = Cfg.esp_loot == true
+        local wantKeys = Cfg.esp_keys == true and Cfg.esp_keys_dropped == true
+        if wantLoot or wantKeys then
+            local lootMax = tonumber(Cfg.esp_loot_maxdist) or 400
+            local keyMax = tonumber(Cfg.esp_keys_maxdist) or 400
+            for _, c in ipairs(dropped:GetChildren()) do
+                if not c:FindFirstChild("Humanoid") then
+                    local pos = findLootPosition(c)
+                    if pos then
+                        local d = (camPos - pos.Position).Magnitude * 0.28
+                        local within = (wantLoot and d <= lootMax) or (wantKeys and d <= keyMax)
+                        local info = within and readDroppedItem(c) or nil
+                        local isKey = info ~= nil and info.isKey == true
+                        if isKey and wantKeys and d <= keyMax then
+                            local nm = info.callSign or c.Name
+                            if Cfg.esp_loot_dropped == true and info.droppedBy then
+                                nm = nm .. " (" .. tostring(info.droppedBy) .. ")"
+                            end
+                            table.insert(items, {
+                                rootPos = pos.Position, head = nil, hip = 1,
+                                name = nm, dist = d, simple = true,
+                                showName = Cfg.esp_keys_name ~= false,
+                                showDist = Cfg.esp_keys_dist ~= false,
+                                showPrice = Cfg.esp_loot_price == true,
+                                price = info.price or 0,
+                                colName = Cfg.col_key, colDist = Cfg.col_key, colBox = Cfg.col_key,
+                            })
+                        elseif wantLoot and (not isKey or not wantKeys) and d <= lootMax then
+                            local nm = info and info.callSign or c.Name
+                            if Cfg.esp_loot_dropped == true and info and info.droppedBy then
+                                nm = nm .. " (" .. tostring(info.droppedBy) .. ")"
+                            end
+                            table.insert(items, {
+                                rootPos = pos.Position, head = nil, hip = 1,
+                                name = nm, dist = d, simple = true,
+                                showName = Cfg.esp_loot_name ~= false,
+                                showDist = Cfg.esp_loot_dist ~= false,
+                                showPrice = Cfg.esp_loot_price == true,
+                                price = info and info.price or 0,
+                                colName = Cfg.col_loot, colDist = Cfg.col_loot, colBox = Cfg.col_loot,
+                            })
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    -- portas que pedem chave (cache 2 Hz em refreshWorldCache)
+    if Cfg.esp_keys_doors == true then
+        local doorMax = tonumber(Cfg.esp_keys_maxdist) or 400
+        for _, m in ipairs(State.keyDoors or {}) do
+            if m.Parent then
+                local part = m.PrimaryPart or m:FindFirstChildWhichIsA("BasePart", true)
+                if part then
+                    local d = (camPos - part.Position).Magnitude * 0.28
+                    if d <= doorMax then
+                        local keyName = m:GetAttribute("KeyDoor")
+                        local nm = "KeyDoor"
+                        if type(keyName) == "string" and keyName ~= "" then
+                            nm = "KeyDoor: " .. keyName
+                        end
+                        table.insert(items, {
+                            rootPos = part.Position, head = nil, hip = 1,
+                            name = nm, dist = d, simple = true,
+                            showName = Cfg.esp_keys_name ~= false,
+                            showDist = Cfg.esp_keys_dist ~= false,
+                            colName = Cfg.col_keydoor, colDist = Cfg.col_keydoor, colBox = Cfg.col_keydoor,
+                        })
+                    end
+                end
+            end
+        end
+    end
+
     updateHighlights(wantedHL)
 
     local textSize = tonumber(Cfg.esp_textsize) or 13
@@ -4519,9 +4833,15 @@ Runtime.updateEsp = function()
                     elseif s.nameL.Visible then
                         s.nameL.Visible = false
                     end
-                    if it.showDist then
+                    if it.showDist or (it.showPrice and (it.price or 0) > 0) then
                         s.distL.Visible = true
-                        s.distL.Text = tostring(round(it.dist or 0, 0)) .. "m"
+                        local dtxt = ""
+                        if it.showDist then dtxt = tostring(round(it.dist or 0, 0)) .. "m" end
+                        if it.showPrice and (it.price or 0) > 0 then
+                            if dtxt ~= "" then dtxt = dtxt .. "  " end
+                            dtxt = dtxt .. "$" .. formatMoney(it.price)
+                        end
+                        s.distL.Text = dtxt
                         s.distL.TextSize = math.max(textSize - 2, 9)
                         s.distL.TextColor3 = toColor3(it.colDist or Cfg.col_p_dist)
                         s.distL.Position = UDim2.fromOffset(cx, belowY)
@@ -4640,38 +4960,75 @@ end
 --==============================================================================
 -- 20. RUNTIME -- AUTO SHOT / HOVER LOOT / MINES
 --==============================================================================
+local function findCharModel(part)
+    local inst = part
+    for _ = 1, 4 do
+        if not inst then return nil end
+        if inst:FindFirstChild("Humanoid") then return inst end
+        inst = inst.Parent
+    end
+    return nil
+end
+
 Runtime.updateAutoShot = function()
     if not State.alive or not isAlive() or not Camera then return end
     if not on("autoshot") then return end
     local now = os.clock()
-    local delay = math.max(tonumber(Cfg.autoshot_delay) or 0.02, 0.02)
+    local delay = math.max(tonumber(Cfg.autoshot_delay) or 0.15, 0.02)
     if State.lastAutoShot and now - State.lastAutoShot < delay then return end
     local camPos = Camera.CFrame.Position
-    local maxD = tonumber(Cfg.autoshot_maxdist) or 300
-    local function fireAt(part)
-        if not part or not part.Parent then return end
+    local maxD = tonumber(Cfg.autoshot_maxdist) or 500
+    local wantPlayers = Cfg.autoshot_players ~= false
+    local wantAI = Cfg.autoshot_ai ~= false
+
+    local function allowed(model)
+        if not model then return false end
+        local plr = Players:GetPlayerFromCharacter(model)
+        if plr then
+            return plr ~= LocalPlayer and wantPlayers
+        end
+        if wantAI and (AiNameSet[model.Name] or (model.Parent and model.Parent.Name == "AiZones")) then
+            return true
+        end
+        return false
+    end
+
+    local function tryFire(part)
+        if not part or typeof(part) ~= "Instance" or not part.Parent then return end
+        local model = findCharModel(part)
+        if not allowed(model) then return end
         local d = (camPos - part.Position).Magnitude * 0.28
         if d > maxD then return end
+        local hum = model:FindFirstChild("Humanoid")
+        if hum and hum.Health <= 0 then return end
         if Cfg.autoshot_vischeck == true and not isVisible(part, camPos) then return end
-        State.lastAutoShot = os.clock()
+        State.lastAutoShot = now
+        -- segura o gatilho pelo tempo do delay: o hookUpdateClient liga
+        -- st.MouseHeld antes do FPS:updateClient rodar (caminho do clique real)
+        State.autoShotHoldUntil = now + delay
+        State.autoShotHeld = true
         if type(mouse1pressFn) == "function" then pcall(mouse1pressFn) end
-        task.delay(0.045, function()
+        task.delay(0.05, function()
             if type(mouse1releaseFn) == "function" then pcall(mouse1releaseFn) end
         end)
     end
+
     if Cfg.autoshot_mode == "FOV" then
         if State.silentPart and State.silentPart.Parent then
-            fireAt(State.silentPart)
+            tryFire(State.silentPart)
+        end
+    elseif Cfg.autoshot_mode == "Center" then
+        local center = screenCenter()
+        local ray = Camera:ViewportPointToRay(center.X, center.Y)
+        local hit = raycast(ray.Origin, ray.Direction * (maxD / 0.28 + 8))
+        if hit and hit.Instance then
+            tryFire(hit.Instance)
         end
     else
         local mouse = LocalPlayer:GetMouse()
         local target = mouse and mouse.Target
         if target then
-            local model = target.Parent
-            local hum = model and model:FindFirstChild("Humanoid")
-            if hum and hum.Health > 0 then
-                fireAt(target)
-            end
+            tryFire(target)
         end
     end
 end
@@ -4969,31 +5326,52 @@ ApplyWorld = function()
         end
     end
 
-    -- nevoa: o PD usa Atmosphere (Density) -- FogEnd legado sozinho nao limpa a nevoa
-    if W.atmo == nil then
-        W.atmo = {}
-        for _, a in ipairs(Lighting:GetChildren()) do
-            if a:IsA("Atmosphere") then W.atmo[a] = a.Density end
+    -- nevoa: o PD usa Atmosphere (Density) -- re-escaneia cada passada porque o
+    -- jogo recria/reparenta Atmosphere ao trocar clima; snapshot unico deixava
+    -- as instancias novas sem controle (era o bug do fog)
+    if W.atmoOrig == nil then W.atmoOrig = {} end
+    local atmoNow = {}
+    for _, a in ipairs(Lighting:GetChildren()) do
+        if a:IsA("Atmosphere") then
+            atmoNow[a] = true
+            if W.atmoOrig[a] == nil then W.atmoOrig[a] = a.Density end
         end
+    end
+    for a in pairs(W.atmoOrig) do
+        if not atmoNow[a] then W.atmoOrig[a] = nil end
     end
     local fogOn = Cfg.nofog == true or potato
-    for a, d in pairs(W.atmo) do
+    local fogOverride = (Cfg.fog_override == true) and not fogOn
+    for a, d in pairs(W.atmoOrig) do
         if a.Parent then
+            local target = d
             if fogOn then
-                if a.Density ~= 0 then a.Density = 0 end
-            elseif a.Density ~= d then
-                a.Density = d
+                target = 0
+            elseif fogOverride then
+                target = clamp(tonumber(Cfg.fog_density) or 0.3, 0, 1)
             end
+            if math.abs(a.Density - target) > 0.001 then a.Density = target end
         end
     end
+    if W.fogStart == nil then W.fogStart = Lighting.FogStart end
     if W.fogEnd == nil then W.fogEnd = Lighting.FogEnd end
-    if Cfg.nofog == true then
+    if fogOn then
         local v = tonumber(Cfg.fog_end) or 5000
         if Lighting.FogEnd ~= v then Lighting.FogEnd = v end
+        if Lighting.FogStart ~= 0 then Lighting.FogStart = 0 end
         W.fogOn = true
-    elseif W.fogOn then
-        Lighting.FogEnd = W.fogEnd
+        W.fogOverrideOn = nil
+    elseif fogOverride then
+        if Lighting.FogEnd ~= W.fogEnd then Lighting.FogEnd = W.fogEnd end
+        local fs = clamp(tonumber(Cfg.fog_start) or 0, 0, 100000)
+        if math.abs(Lighting.FogStart - fs) > 0.01 then Lighting.FogStart = fs end
+        W.fogOverrideOn = true
         W.fogOn = nil
+    elseif W.fogOn or W.fogOverrideOn then
+        Lighting.FogEnd = W.fogEnd
+        Lighting.FogStart = W.fogStart
+        W.fogOn = nil
+        W.fogOverrideOn = nil
     end
 
     -- nuvens
@@ -5073,15 +5451,28 @@ ApplyWorld = function()
         end
     end
 
-    -- hora do dia
+    -- hora do dia: o PD le Lighting.WeatherStatus.MinutesAfterMidnight (FLE
+    -- ClockTime L109-115); so mexer em ClockTime deixava o relogio do jogo
+    -- puxando o valor antigo de volta -- escrever nos dois mantem a hora
     if W.clockTime == nil then W.clockTime = Lighting.ClockTime end
+    local ws = Lighting:FindFirstChild("WeatherStatus")
+    local mam = ws and ws:FindFirstChild("MinutesAfterMidnight")
+    if mam and W.minutesOrig == nil then W.minutesOrig = mam.Value end
     if Cfg.tod == true then
-        local v = tonumber(Cfg.tod_val) or 14
-        if math.abs(Lighting.ClockTime - v) > 0.01 then Lighting.ClockTime = v end
+        local v = clamp(tonumber(Cfg.tod_val) or 14, 0, 24)
+        local ct = v % 24
+        if math.abs(Lighting.ClockTime - ct) > 0.01 then Lighting.ClockTime = ct end
+        if mam then
+            local mins = ct * 60
+            if math.abs(mam.Value - mins) > 0.5 then mam.Value = mins end
+            W.minutesSet = true
+        end
         W.todOn = true
     elseif W.todOn then
         Lighting.ClockTime = W.clockTime
+        if mam and W.minutesOrig ~= nil then mam.Value = W.minutesOrig end
         W.todOn = nil
+        W.minutesSet = nil
     end
 
     -- sombras (potato)
@@ -5101,13 +5492,23 @@ end
 local function restoreWorld()
     local W = State.world
     if not W then return end
-    if W.fogEnd ~= nil and W.fogOn then pcall(function() Lighting.FogEnd = W.fogEnd end) end
-    if W.atmo then
-        for a, d in pairs(W.atmo) do
-            pcall(function() a.Density = d end)
-        end
+    if (W.fogOn or W.fogOverrideOn) then
+        pcall(function()
+            Lighting.FogEnd = W.fogEnd
+            Lighting.FogStart = W.fogStart
+        end)
+    end
+    for a, d in pairs(W.atmoOrig or W.atmo or {}) do
+        pcall(function() a.Density = d end)
     end
     if W.clockTime ~= nil and W.todOn then pcall(function() Lighting.ClockTime = W.clockTime end) end
+    if W.minutesSet then
+        pcall(function()
+            local ws = Lighting:FindFirstChild("WeatherStatus")
+            local mam = ws and ws:FindFirstChild("MinutesAfterMidnight")
+            if mam and W.minutesOrig ~= nil then mam.Value = W.minutesOrig end
+        end)
+    end
     if W.globalShadows ~= nil and W.potatoOn then pcall(function() Lighting.GlobalShadows = W.globalShadows end) end
     if W.deco ~= nil and W.deco ~= true and Terrain then
         pcall(function()
@@ -5419,8 +5820,17 @@ local function unloadVesper()
         pcall(setGameFov, State.savedFov)
         State.fovApplied = nil
     end
+    if State.resolverSaved and State.resolverSavedCF then
+        pcall(function()
+            local r = State.root or (State.char and State.char:FindFirstChild("HumanoidRootPart"))
+            if r then r.CFrame = State.resolverSavedCF end
+        end)
+    end
     State.resolverSaved = nil
+    State.resolverSavedCF = nil
     State.resolverOffset = 0
+    State.autoShotHoldUntil = 0
+    State.autoShotHeld = nil
 
     -- springs de recuo/lean do estado da arma equipada (fora do hook o jogo nao reescreve)
     local fst = State.fpsState
@@ -5545,6 +5955,7 @@ local function startLoops()
         State.fpsCount = (State.fpsCount or 0) + 1
         if not State.fpsTimer then State.fpsTimer = os.clock() end
         pcall(ApplyFov)
+        pcall(applyResolver)
         pcall(Runtime.onRenderAimbot, dt)
     end))
 end
