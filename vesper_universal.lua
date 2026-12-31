@@ -1908,12 +1908,15 @@ function UI:AddToggle(sec, name, flag, opts)
 
     -- switch do Reztools: track 32x19, thumb 15px desliza 9.5 -> 22.5, on = slate
     local hit = btn(row, { Size = UDim2.new(1, 0, 1, 0), Text = "", ZIndex = 1 })
+    -- btn() cria TextButton com BackgroundTransparency = 1 por padrao; sem
+    -- isso o trilho do switch nao aparecia e so o thumb (ball) mexia
     local sw = btn(row, {
         Name = "Switch",
         Size = UDim2.fromOffset(32, 19),
         AnchorPoint = Vector2.new(1, 0.5),
         Position = UDim2.new(1, -12, 0.5, 0),
         BackgroundColor3 = Theme.swOff,
+        BackgroundTransparency = 0,
         BorderSizePixel = 0,
         Text = "",
         ZIndex = 3,
