@@ -1,7 +1,7 @@
 --[[
 ================================================================================
   VESPER  --  Project Delta  (Roblox / Luau)
-  Version 1.1.4  |  single-file build: GUI + runtime
+  Version 1.1.5  |  single-file build: GUI + runtime
   -----------------------------------------------------------------------------
   Load    : loadstring(game:HttpGet("https://raw.githubusercontent.com/aldeaodofort/script-PD/refs/heads/main/loader.lua"))()
   Unload  : Settings -> Unload   |   getgenv().VESPER:Unload()
@@ -101,7 +101,7 @@ end
 local State = {
     alive = true,
     started = os.clock(),
-    version = "1.1.4",
+    version = "1.1.5",
     char = nil,
     root = nil,
     hum = nil,
@@ -267,6 +267,9 @@ local function defaultConfig()
         silent_hsr = false,
         silent_smart = true,
         silent_sticky = true,
+        -- metodo 2 do silent: redireciona o hit reportado (ProjectileInflict) para a
+        -- parte eleita, mesmo se o CreateBullet ignorar o CFrame do aimPart
+        silent_redirect = true,
 
         -- ============== MANIPULATION ==============
         resolver = true,
@@ -3856,6 +3859,7 @@ function UI:BuildCombatTabs()
     local silTab = self:Tab("Silent", "Silent aim, hit chance, FOV and manipulation")
     s = self:Section(silTab, "Silent Aim", "Left")
     self:AddToggle(s, "Silent Aim", "silent", { tooltip = "Redirects your bullets to the selected target without moving the camera." })
+    self:AddToggle(s, "Hit Redirect", "silent_redirect", { tooltip = "Method 2: redirects the ProjectileInflict hit report to the target part (fallback when the aim-part CFrame is ignored)." })
     self:AddSlider(s, "Hit Chance", "silent_hitchance", { min = 0, max = 100, step = 1, suffix = "%" })
     self:AddSlider(s, "Silent FOV", "silent_fov", { min = 10, max = 600, step = 5, suffix = "px" })
     self:AddToggle(s, "Dynamic FOV", "silent_dynamic_fov", { tooltip = "Scales the FOV radius with the camera zoom." })
@@ -4494,14 +4498,15 @@ local function hookNamecall(self, ...)
             if typeof(container) == "Instance" then
                 State.containers[container] = true
                 if onC("autoloot") then
-                    task.spawn(function() autoLootContainer(container) end)
+                    -- defer: nada roda na thread do hook antes do OldNamecall
+                    task.defer(function() autoLootContainer(container) end)
                 end
             end
         elseif name == "FireProjectile" and onC("instanthit") then
             local args = { ... }
             local part = State.silentPart
             if part and part.Parent and args[2] then
-                task.spawn(function()
+                task.defer(function()
                     local remotes = ReplicatedStorage:FindFirstChild("Remotes")
                     local inflict = remotes and remotes:FindFirstChild("ProjectileInflict")
                     if inflict and State.silentPart and State.silentPart.Parent then
@@ -4536,7 +4541,7 @@ local function hookNamecall(self, ...)
                 -- so bloqueia o false vindo do disparo (Modules.FPS); o fim de sprint
                 -- pelo CharacterController continua funcionando
                 local tb = debug.traceback()
-                if tb and tb:find("Modules.FPS") then
+                if tb and string.find(tb, "Modules.FPS") then
                     return
                 end
             end
@@ -4552,26 +4557,50 @@ local function hookNamecall(self, ...)
         if name == "ProjectileInflict" then
             -- anti-ban: report do CharacterController nunca sai do cliente
             local tb = debug.traceback()
-            if tb and tb:find("CharacterController") then
+            if tb and string.find(tb, "CharacterController") then
                 return coroutine.yield()
             end
+            local argc = select("#", ...)
             local args = { ... }
             local hitPart = args[1]
             if typeof(hitPart) == "Instance" then
+                -- silent redirect (metodo 2): o hit que o Bullet.onStep reporta vai para
+                -- a parte eleita pelo silent aim. State.silentPart ja passou por FOV e
+                -- vischeck no updateTargets (outra thread), entao aqui nao roda raycast.
+                if onC("silent_redirect") and on("silent") then
+                    local sp = State.silentPart
+                    if typeof(sp) == "Instance" and sp.Parent and sp ~= hitPart then
+                        args[1] = sp
+                        hitPart = sp
+                    end
+                end
+                -- hit override: indexacao direta (hitPart.Parent.FaceHitBox), NUNCA
+                -- :FindFirstChild aqui. No Orion um namecall aninhado dentro do
+                -- __namecall suja o metodo pendente e o OldNamecall do fim do bloco
+                -- vira self:FindFirstChild(hitPart, CFrame) -> "Unable to cast
+                -- CoordinateFrame to bool". Isso aborta o onStep do Bullet e derruba
+                -- o dano de todo tiro (o silent aim "para de funcionar").
                 if onC("hitoverride") and hitPart.Parent then
-                    local face = hitPart.Parent:FindFirstChild("FaceHitBox")
-                    if face then
+                    local face = hitPart.Parent.FaceHitBox
+                    if typeof(face) == "Instance" then
                         args[1] = face
                         hitPart = face
                     end
                 end
                 if onC("hitlogs") then
-                    task.spawn(function() addHitLog(hitPart) end)
+                    task.defer(function() addHitLog(hitPart) end)
                 end
                 if onC("hittracers") and typeof(args[4]) == "number" then
-                    task.spawn(function() spawnHitTracer(hitPart) end)
+                    task.defer(function() spawnHitTracer(hitPart) end)
                 end
-                return OldNamecall(self, table.unpack(args))
+                -- chama o FireServer direto pela funcao (call normal, nao namecall):
+                -- imune ao metodo pendente que o Orion deixa sujo quando ha namecall
+                -- aninhado dentro do __namecall
+                local fire = self.FireServer
+                if type(fire) == "function" then
+                    return fire(self, table.unpack(args, 1, argc))
+                end
+                return OldNamecall(self, table.unpack(args, 1, argc))
             end
         end
         return OldNamecall(self, ...)
@@ -4590,6 +4619,7 @@ local function hookNewIndex(self, prop, val)
 end
 
 local function hookCreateBullet(self, ...)
+    local argc = select("#", ...)
     local args = { ... }
     local Origin = Camera.CFrame.Position
 
@@ -4635,11 +4665,11 @@ local function hookCreateBullet(self, ...)
     local mult = math.floor(tonumber(Cfg.multibullet) or 1)
     if mult > 1 then
         for _ = 2, mult do
-            OldBullet(self, table.unpack(args))
+            OldBullet(self, table.unpack(args, 1, argc))
         end
     end
 
-    return OldBullet(self, table.unpack(args))
+    return OldBullet(self, table.unpack(args, 1, argc))
 end
 
 local DEFAULT_SPRINGS = {
